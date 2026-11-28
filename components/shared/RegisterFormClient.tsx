@@ -515,6 +515,10 @@ const RegisterFormBody = ({
         body: JSON.stringify(orderData),
       });
 
+      if (response.status === 410) {
+        throw new Error(await response.text());
+      }
+
       if (!response.ok) {
         throw new Error(`Failed to create order: ${response.statusText}`);
       }

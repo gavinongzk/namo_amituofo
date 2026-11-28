@@ -14,7 +14,7 @@ import { getCategoryColor } from '@/lib/utils/colorUtils';
 const DEFAULT_VENUE_MAPS_URL =
   process.env.NEXT_PUBLIC_VENUE_MAPS_URL ?? 'https://goo.gl/maps/9LsNw8fSLmqRD64X6';
 
-const EventInfo = ({ event }: { event: any }) => {
+const EventInfo = ({ event, registrationDeadline }: { event: any; registrationDeadline: number }) => {
   // Get category color
   const categoryColor = event.category.color 
     ? event.category.color 
@@ -43,7 +43,7 @@ const EventInfo = ({ event }: { event: any }) => {
           <h2 className='text-3xl font-bold text-grey-800'>{event.title}</h2>
           {!event.isDraft && (
             <div className="w-full sm:w-auto">
-              <CheckoutButton event={event} />
+              <CheckoutButton event={event} registrationDeadline={registrationDeadline} />
             </div>
           )}
           <p
@@ -208,7 +208,7 @@ const EventImage = ({ event }: { event: any }) => {
   );
 };
 
-export default function EventDetails({ event }: { event: any }) {
+export default function EventDetails({ event, registrationDeadline }: { event: any; registrationDeadline: number }) {
   if (!event) {
     return (
       <div className="flex-center min-h-[200px]">
@@ -225,7 +225,7 @@ export default function EventDetails({ event }: { event: any }) {
         </Suspense>
         
         <Suspense fallback={<Loading />}>
-          <EventInfo event={event} />
+          <EventInfo event={event} registrationDeadline={registrationDeadline} />
         </Suspense>
       </div>
     </section>

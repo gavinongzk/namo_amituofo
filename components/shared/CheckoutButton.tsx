@@ -4,18 +4,18 @@ import { IEvent } from '@/lib/database/models/event.model'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Button } from '../ui/button'
+import { REGISTRATION_CLOSED_MESSAGE } from '@/lib/utils/registrationDeadline'
 
-const CheckoutButton = ({ event }: { event: IEvent }) => {
+const CheckoutButton = ({ event, registrationDeadline }: { event: IEvent; registrationDeadline: number }) => {
   const router = useRouter()
-  const daysAfterEnd = new Date(event.endDateTime)
-  daysAfterEnd.setDate(daysAfterEnd.getDate() + 7)
-  const hasEventFinished = new Date() > daysAfterEnd
+  const isRegistrationClosed = Date.now() >= registrationDeadline
   const [isLoading, setIsLoading] = useState(false)
 
   // Only prefetch the route
   useEffect(() => {
+    if (isRegistrationClosed) return
     router.prefetch(`/events/details/${event._id}/register`)
-  }, [event._id, router])
+  }, [event._id, isRegistrationClosed, router])
 
   const handleRegisterClick = () => {
     setIsLoading(true)
@@ -24,8 +24,8 @@ const CheckoutButton = ({ event }: { event: IEvent }) => {
 
   return (
     <div className="flex w-full items-center">
-      {hasEventFinished ? (
-        <p className="p-2 text-red-400">抱歉，报名已截止。/ Sorry, registration is closed.</p>
+      {isRegistrationClosed ? (
+        <p className="p-2 text-red-400">{REGISTRATION_CLOSED_MESSAGE}</p>
       ) : (
         <Button 
           onClick={handleRegisterClick} 

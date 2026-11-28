@@ -13,6 +13,8 @@ import { CustomFieldGroup } from '@/types'
 import { unstable_cache } from 'next/cache'
 import crypto from 'crypto';
 import { generateQueueNumber } from '../utils/queueNumber';
+import { getOptionalCurrentUser } from '../auth/getOptionalCurrentUser';
+import { getRegistrationDeadline, REGISTRATION_CLOSED_MESSAGE } from '../utils/registrationDeadline';
 
 export async function createOrder(order: CreateOrderParams) {
   try {
@@ -27,6 +29,13 @@ export async function createOrder(order: CreateOrderParams) {
     const event = await Event.findById(order.eventId);
     if (!event) {
       throw new Error('Event not found');
+    }
+
+    if (Date.now() >= getRegistrationDeadline(event.endDateTime)) {
+      const user = await getOptionalCurrentUser();
+      if (Date.now() >= getRegistrationDeadline(event.endDateTime, user?.publicMetadata.role)) {
+        throw new Error(REGISTRATION_CLOSED_MESSAGE);
+      }
     }
 
     // Count only uncancelled registrations

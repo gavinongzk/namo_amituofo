@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic'
 import { Metadata } from 'next';
 import mongoose from 'mongoose'; // Added for ObjectId validation
 import { getOptionalCurrentUser } from '@/lib/auth/getOptionalCurrentUser'
+import { getRegistrationDeadline, REGISTRATION_CLOSED_MESSAGE } from '@/lib/utils/registrationDeadline'
 
 // Implement ISR (Incremental Static Regeneration)
 export const revalidate = 300; // Revalidate every 5 minutes
@@ -51,7 +52,7 @@ export default async function RegisterPage({
 }: { 
   params: { id: string } 
 }) {
-  const user = await getOptionalCurrentUser();
+  const userPromise = getOptionalCurrentUser();
   
   // Create a promise for the event data
   const eventPromise = getCachedEvent(params.id);
@@ -59,7 +60,7 @@ export default async function RegisterPage({
   return (
     <div className="wrapper my-8">
       <Suspense fallback={<Loading />}>
-        <AsyncRegisterForm eventPromise={eventPromise} user={user} />
+        <AsyncRegisterForm eventPromise={eventPromise} userPromise={userPromise} />
       </Suspense>
     </div>
   )
@@ -67,12 +68,13 @@ export default async function RegisterPage({
 
 async function AsyncRegisterForm({ 
   eventPromise,
-  user
-}: { 
+  userPromise
+}: {
   eventPromise: Promise<any>
-  user: any
+  userPromise: ReturnType<typeof getOptionalCurrentUser>
 }) {
-  const event = await eventPromise;
+  const [event, user] = await Promise.all([eventPromise, userPromise]);
+  const role = user?.publicMetadata.role;
 
   if (!event) {
     return (
@@ -85,7 +87,6 @@ async function AsyncRegisterForm({
 
   // Block registration for draft events unless viewer is superadmin
   if (event.isDraft) {
-    const role = user?.publicMetadata?.role as string | undefined;
     if (role !== 'superadmin') {
       return (
         <div className="text-center py-10">
@@ -94,6 +95,10 @@ async function AsyncRegisterForm({
         </div>
       )
     }
+  }
+
+  if (Date.now() >= getRegistrationDeadline(event.endDateTime, role)) {
+    return <p className="py-10 text-center">{REGISTRATION_CLOSED_MESSAGE}</p>
   }
 
   return <RegisterFormWrapper event={event} />
