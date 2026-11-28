@@ -3,6 +3,8 @@ import mongoose from 'mongoose'; // Added for ObjectId validation
 import { notFound } from 'next/navigation'; // Added for handling not found pages
 import { getEventById } from '@/lib/actions/event.actions';
 import EventDetails from './EventDetails';
+import { getOptionalCurrentUser } from '@/lib/auth/getOptionalCurrentUser';
+import { getRegistrationDeadline } from '@/lib/utils/registrationDeadline';
 
 // Implement ISR (Incremental Static Regeneration)
 export const revalidate = 300; // Revalidate every 5 minutes
@@ -109,5 +111,8 @@ export default async function EventDetailsPage({ params }: { params: { id: strin
     notFound();
   }
 
-  return <EventDetails event={event} />;
+  const user = await getOptionalCurrentUser();
+  const registrationDeadline = getRegistrationDeadline(event.endDateTime, user?.publicMetadata.role);
+
+  return <EventDetails event={event} registrationDeadline={registrationDeadline} />;
 }
