@@ -10,6 +10,7 @@ export interface IRefugeRegistration extends Document {
   contactNumber: string;
   address: string;
   remarks?: string;
+  browserKeyHash?: string;
 }
 
 const RefugeRegistrationSchema = new Schema<IRefugeRegistration>({
@@ -46,6 +47,7 @@ const RefugeRegistrationSchema = new Schema<IRefugeRegistration>({
     type: String,
     required: true,
   },
+  browserKeyHash: { type: String, select: false },
   remarks: {
     type: String,
     default: '',
@@ -53,6 +55,7 @@ const RefugeRegistrationSchema = new Schema<IRefugeRegistration>({
 });
 
 RefugeRegistrationSchema.index({ createdAt: -1 });
+RefugeRegistrationSchema.index({ browserKeyHash: 1, createdAt: -1 }, { partialFilterExpression: { browserKeyHash: { $exists: true } } });
 
 const RefugeRegistration = models.RefugeRegistration || model<IRefugeRegistration>('RefugeRegistration', RefugeRegistrationSchema);
 

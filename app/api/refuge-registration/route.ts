@@ -2,16 +2,43 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/database';
 import RefugeRegistration from '@/lib/database/models/refugeRegistration.model';
 import { auth } from '@clerk/nextjs';
+import { createHash } from 'node:crypto';
+import { refugeFormSchema, refugeFieldOrder } from '@/lib/forms/refugeForm';
 
-export async function GET() {
+const responseFields = ['createdAt', ...refugeFieldOrder].join(' ');
+
+function getBrowserKeyHash(request: NextRequest) {
+  const key = request.headers.get('X-Refuge-Browser-Key');
+  return key && /^[a-f0-9]{64}$/.test(key)
+    ? createHash('sha256').update(key).digest('hex')
+    : null;
+}
+
+export async function GET(request: NextRequest) {
   try {
-    await connectToDatabase();
+    if (request.nextUrl.searchParams.get('scope') === 'mine') {
+      const browserKeyHash = getBrowserKeyHash(request);
+      if (!browserKeyHash) {
+        return NextResponse.json({ error: 'Missing browser key' }, { status: 401 });
+      }
+
+      await connectToDatabase();
+      const registrations = await RefugeRegistration.find({ browserKeyHash })
+        .select(responseFields)
+        .sort({ createdAt: -1 })
+        .lean();
+      return NextResponse.json({ registrations }, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
+    }
 
     const { sessionClaims } = auth();
     const role = sessionClaims?.role as string;
     if (role !== 'superadmin') {
       return NextResponse.json({ error: 'Unauthorized: Only superadmins can view refuge registrations' }, { status: 403 });
     }
+
+    await connectToDatabase();
 
     // Fetch all registrations from dedicated collection
     const registrations = await RefugeRegistration.find({}).sort({ createdAt: -1 });
@@ -64,6 +91,7 @@ export async function POST(request: NextRequest) {
       gender,
       contactNumber,
       address,
+      browserKeyHash: getBrowserKeyHash(request) ?? undefined,
       createdAt: new Date()
     });
 
@@ -81,9 +109,43 @@ export async function POST(request: NextRequest) {
       name: error instanceof Error ? error.name : undefined
     });
     return NextResponse.json(
-      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
+      { error: 'Internal server error' },
       { status: 500 }
     );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const browserKeyHash = getBrowserKeyHash(request);
+  if (!browserKeyHash) {
+    return NextResponse.json({ error: 'Missing browser key' }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const registrationId = body?.registrationId;
+    const fields = refugeFormSchema.safeParse(body);
+    if (typeof registrationId !== 'string' || !/^[a-f0-9]{24}$/.test(registrationId) || !fields.success) {
+      return NextResponse.json({ error: '资料无效 / Invalid registration details' }, { status: 400 });
+    }
+    if (!['male', 'female'].includes(fields.data.gender)) {
+      return NextResponse.json({ error: '性别无效 / Invalid gender' }, { status: 400 });
+    }
+
+    await connectToDatabase();
+    const registration = await RefugeRegistration.findOneAndUpdate(
+      { _id: registrationId, browserKeyHash },
+      { $set: fields.data },
+      { runValidators: true }
+    ).select('_id').lean();
+
+    if (!registration) {
+      return NextResponse.json({ error: '未找到报名资料 / Registration not found' }, { status: 404 });
+    }
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error editing refuge registration:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
