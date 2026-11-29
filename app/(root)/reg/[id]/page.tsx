@@ -14,7 +14,7 @@ import { Pencil, X, Check, Loader2, RotateCcw, Edit } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { convertPhoneNumbersToLinks, prepareRegistrationIdentifiers, toChineseOrdinal } from '@/lib/utils';
-import { eventDefaultValues } from "@/constants";
+import { eventDefaultValues, fieldLooksLikeRefugeQuestion } from "@/constants";
 import QrCodeWithLogo from '@/components/shared/QrCodeWithLogo';
 import * as Sentry from '@sentry/nextjs';
 import { isEqual } from 'lodash';
@@ -170,12 +170,14 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
     _id: string;
     event: {
       title: string;
+      showRefugeQuestion?: boolean;
       startDateTime: string;
       endDateTime: string;
       location?: string;
       registrationSuccessMessage?: string;
       _id?: string;
     };
+    eventSupportsRefuge?: boolean;
     customFieldValues: CustomFieldGroup[];
     createdAt: string;
   } | null>(null);
@@ -752,18 +754,16 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
     return field?.value ? String(field.value) : '';
   };
 
-  const fieldLooksLikeRefugeQuestion = (f: CustomField) => {
-    // Important: don't match "皈依名 / Dharma Name" (name field), only match the actual refuge question.
-    // The refuge question is a radio field in `constants/index.ts` and includes "要皈依吗 / take refuge".
-    if (f.type !== 'radio') return false;
+  const hasRefugeQuestion = (field: CustomField) =>
+    field.type === 'radio' && fieldLooksLikeRefugeQuestion(field);
 
-    const label = String(f.label || '');
-    // Match explicit question phrasing, not the generic substring "皈依" (which appears in "皈依名").
-    return /要皈依|皈依吗|take refuge|would you like to take refuge/i.test(label);
-  };
+  const refugeEnabled = order?.event?.showRefugeQuestion !== false && (
+    order?.eventSupportsRefuge ??
+    allCustomFieldValues.some(group => group.fields.some(hasRefugeQuestion))
+  );
 
   const doesGroupWantRefuge = (group: any) => {
-    const refugeAnswer = getGroupFieldValue(group, (f) => fieldLooksLikeRefugeQuestion(f));
+    const refugeAnswer = getGroupFieldValue(group, hasRefugeQuestion);
     const normalized = refugeAnswer.trim().toLowerCase();
     return normalized === 'yes' || normalized === 'y' || normalized === 'true' || normalized === '是';
   };
@@ -784,18 +784,15 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
     })
     .filter((c) => c.wantsRefuge);
 
-  const firstRefugeCandidate = refugeCandidates[0];
-
   useEffect(() => {
-    if (!order) return;
-    if (refugeCandidates.length === 0) return;
+    if (!order || !refugeEnabled || refugeCandidates.length === 0) return;
     if (typeof window === 'undefined') return;
 
     const storageKey = `refuge_popup_dismissed:${id}`;
     if (sessionStorage.getItem(storageKey) === '1') return;
     setSelectedRefugeIndex(0);
     setShowRefugeDialog(true);
-  }, [id, order, refugeCandidates.length]);
+  }, [id, order, refugeEnabled, refugeCandidates.length]);
 
   // --------------------------------------------------------------------------------------------------
 
@@ -823,8 +820,16 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
 
         <div className="bg-white shadow-lg rounded-b-xl sm:rounded-b-2xl overflow-hidden">
           <div className="p-2 sm:p-3 md:p-6 space-y-3 sm:space-y-4 md:space-y-6">
+            {refugeEnabled && (
+              <Button asChild variant="outline" className="h-auto whitespace-normal text-center">
+                <Link href="/refuge-registration">
+                  皈依报名或修改资料 / Register for Refuge or Edit Responses
+                </Link>
+              </Button>
+            )}
+
             <Dialog
-              open={showRefugeDialog}
+              open={refugeEnabled && showRefugeDialog}
               onOpenChange={(open) => {
                 setShowRefugeDialog(open);
                 if (!open && typeof window !== 'undefined') {
@@ -861,6 +866,7 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
                 )}
 
                 <RefugeRegistrationForm
+                  key={selectedRefugeIndex}
                   variant="dialog"
                   initialValues={{
                     englishName: refugeCandidates[selectedRefugeIndex]?.englishName || '',
@@ -871,7 +877,6 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
                     if (typeof window !== 'undefined') {
                       sessionStorage.setItem(`refuge_popup_dismissed:${id}`, '1');
                     }
-                    setShowRefugeDialog(false);
                   }}
                 />
 

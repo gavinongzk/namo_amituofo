@@ -15,6 +15,7 @@ import crypto from 'crypto';
 import { generateQueueNumber } from '../utils/queueNumber';
 import { getOptionalCurrentUser } from '../auth/getOptionalCurrentUser';
 import { getRegistrationDeadline, REGISTRATION_CLOSED_MESSAGE } from '../utils/registrationDeadline';
+import { REFUGE_QUESTION_CATEGORIES, type CategoryName } from '@/constants';
 
 export async function createOrder(order: CreateOrderParams) {
   try {
@@ -642,10 +643,12 @@ export const getOrderDetailsWithoutExpirationCheck = unstable_cache(
       await connectToDatabase();
       // console.log('Attempting to find order with ID:', orderId); // Removed log
       const order = await Order.findById(orderId)
-        .populate('event')
+        .populate({ path: 'event', populate: { path: 'category', model: Category, select: 'name' } })
         .populate('buyer')
         .select('-__v') // Exclude version field but keep all other fields including qrCode
-        .lean(); // Use lean() for better performance
+        .lean<{
+          event: { category?: { _id: ObjectId; name: CategoryName } } | null;
+        }>(); // Use lean() for better performance
 
       // console.log('Query result for ID', orderId, ':', order ? 'Order found' : 'Order not found'); // Removed log
 
@@ -653,14 +656,20 @@ export const getOrderDetailsWithoutExpirationCheck = unstable_cache(
         // console.error('Order not found for ID:', orderId); // Removed log
         throw new Error('Order not found');
       }
-      return JSON.parse(JSON.stringify(order));
+      const { event } = order;
+      const category = event?.category;
+      return JSON.parse(JSON.stringify({
+        ...order,
+        event: event ? { ...event, category: category?._id ?? category } : event,
+        eventSupportsRefuge: category ? REFUGE_QUESTION_CATEGORIES.includes(category.name) : undefined,
+      }));
     } catch (error) {
       // console.error('Error in getOrderDetailsWithoutExpirationCheck for ID:', orderId, error); // Removed log
       handleError(error);
       return null;
     }
   },
-  ['order-details-no-expiration'],
+  ['order-details-no-expiration-with-refuge'],
   {
     revalidate: 60, // Cache for 60 seconds
     tags: ['order-details', 'orders'] // Cache tags for invalidation

@@ -45,6 +45,8 @@ const clerkAuth = authMiddleware({
     '/api/categories',
     '/monitoring',
     '/reg/:id',
+    '/refuge-registration',
+    '/api/refuge-registration',
     '/volunteer-recruitment',
     '/clapping-exercise-volunteer',
     '/api/volunteer-registration',

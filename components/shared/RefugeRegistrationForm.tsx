@@ -14,6 +14,7 @@ import { useUser } from '@clerk/nextjs'
 import { getCookie, setCookie } from 'cookies-next'
 import * as Sentry from '@sentry/nextjs'
 import 'react-phone-number-input/style.css'
+import { getRefugeBrowserKey } from '@/lib/forms/refugeBrowserAccess'
 import { refugeFormSchema, type RefugeFormData } from '@/lib/forms/refugeForm'
 
 const phoneInputStyles = `
@@ -75,16 +76,21 @@ export function RefugeRegistrationForm({
   initialValues,
   autoFocusEnglishName = false,
   onSubmitted,
+  registrationId,
+  onRegisterAnother,
 }: {
   variant?: 'page' | 'dialog'
   initialValues?: RefugeFormInitialValues
   autoFocusEnglishName?: boolean
   onSubmitted?: () => void
+  registrationId?: string
+  onRegisterAnother?: () => void
 }) {
   const { toast } = useToast()
   const { user, isLoaded } = useUser()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSubmitted, setIsSubmitted] = useState(false)
+  const [canRevisit, setCanRevisit] = useState(false)
   const [userCountry, setUserCountry] = useState<string | null>(null)
   const [phoneOverride, setPhoneOverride] = useState(false)
   const [isCountryLoading, setIsCountryLoading] = useState(true)
@@ -194,10 +200,14 @@ export function RefugeRegistrationForm({
         }
       }
 
+      const browserKey = getRefugeBrowserKey(!registrationId)
+      const headers = new Headers({ 'Content-Type': 'application/json' })
+      if (browserKey) headers.set('X-Refuge-Browser-Key', browserKey)
+
       const response = await fetch('/api/refuge-registration', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        method: registrationId ? 'PATCH' : 'POST',
+        headers,
+        body: JSON.stringify({ ...data, registrationId }),
       })
 
       if (!response.ok) {
@@ -205,10 +215,11 @@ export function RefugeRegistrationForm({
         throw new Error(errorData.error || 'Failed to submit registration')
       }
 
+      setCanRevisit(Boolean(browserKey))
       setIsSubmitted(true)
       toast({
         title: "成功 / Success",
-        description: '报名成功！/ Registration successful!'
+        description: registrationId ? '修改已保存 / Changes saved' : '报名成功！/ Registration successful!'
       })
       onSubmitted?.()
     } catch (error: any) {
@@ -229,18 +240,29 @@ export function RefugeRegistrationForm({
       {isSubmitted ? (
         <Card className={variant === 'dialog' ? 'p-6 text-center' : 'p-8 text-center'}>
           <div className="mb-4">
-            <h2 className="text-xl font-bold text-orange-800 mb-2">皈依报名成功 / Registration Successful</h2>
-            <p className="text-sm text-grey-700">
+            <h2 className="text-xl font-bold text-orange-800 mb-2">
+              {registrationId ? '修改已保存 / Changes saved' : '皈依报名成功 / Registration Successful'}
+            </h2>
+            {!registrationId && <p className="text-sm text-grey-700">
               随喜您的发心，您的皈依申请已成功提交。请于法会当天准时出席。南無阿彌陀佛。
               <br />
               Rejoice in your sincere aspiration. Please be present on the event day. Namo Amituofo.
+            </p>}
+            <p className="mt-2 text-sm text-grey-700">
+              {canRevisit
+                ? '请使用此浏览器返回皈依报名表，查看或修改已提交的资料。 / Return to the refuge form in this browser to view or edit your responses.'
+                : '此浏览器无法保存修改权限。请联系管理员修改资料。 / This browser could not save edit access. Contact an administrator to change your responses.'}
             </p>
           </div>
           <Button
             onClick={() => {
+              if (onRegisterAnother) {
+                onRegisterAnother()
+                return
+              }
               setIsSubmitted(false)
-              form.reset()
-              prefillAppliedRef.current = false
+              form.reset({ ...form.formState.defaultValues, contactNumber: userCountry === 'Malaysia' ? '+60' : '+65' })
+              setPhoneOverride(false)
             }}
             className="bg-orange-600 hover:bg-orange-700"
           >
@@ -431,7 +453,7 @@ export function RefugeRegistrationForm({
               />
 
               <Button type="submit" disabled={isSubmitting} className="w-full bg-orange-600 hover:bg-orange-700">
-                {isSubmitting ? '提交中... Submitting...' : '提交 Submit'}
+                {isSubmitting ? '提交中... Submitting...' : registrationId ? '保存修改 / Save Changes' : '提交 Submit'}
               </Button>
             </form>
           </Form>
@@ -440,16 +462,5 @@ export function RefugeRegistrationForm({
     </>
   )
 
-  if (variant === 'dialog') {
-    return <div className="w-full">{content}</div>
-  }
-
-  // Page variant keeps the original full-page look
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 py-8 px-4">
-      {content}
-    </div>
-  )
+  return <div className={variant === 'page' ? 'mx-auto max-w-4xl' : 'w-full'}>{content}</div>
 }
-
-
