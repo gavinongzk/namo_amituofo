@@ -8,14 +8,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input'
+import PhoneInput from 'react-phone-number-input'
 import { useToast } from '@/hooks/use-toast'
 import { useUser } from '@clerk/nextjs'
 import { getCookie, setCookie } from 'cookies-next'
 import * as Sentry from '@sentry/nextjs'
 import 'react-phone-number-input/style.css'
 import { getRefugeBrowserKey } from '@/lib/forms/refugeBrowserAccess'
-import { refugeFormSchema, type RefugeFormData } from '@/lib/forms/refugeForm'
+import { normalizeRefugeDob, normalizeRefugePhone, refugeAge, refugeToday, refugeFormSchema, type RefugeFormData } from '@/lib/forms/refugeForm'
 
 const phoneInputStyles = `
   .phone-input-enhanced .PhoneInput {
@@ -84,7 +84,7 @@ export function RefugeRegistrationForm({
   variant?: 'page' | 'dialog'
   initialValues?: RefugeFormInitialValues
   autoFocusEnglishName?: boolean
-  onSubmitted?: () => void
+  onSubmitted?: (data: RefugeFormData, nextRecoveryToken?: string) => void
   registrationId?: string
   recoveryToken?: string
   eventId?: string
@@ -157,15 +157,25 @@ export function RefugeRegistrationForm({
     },
   })
 
+  const age = refugeAge(form.watch('dob'))
+
   // Apply prefill from parent (order page / query params wrapper)
   useEffect(() => {
     if (prefillAppliedRef.current) return
     if (!initialValues) return
 
-    const entries = Object.entries(initialValues) as Array<[keyof RefugeFormInitialValues, any]>
+    const entries = Object.entries(initialValues) as Array<[keyof RefugeFormInitialValues, string]>
     for (const [key, value] of entries) {
-      if (value === undefined || value === null || value === '') continue
-      form.setValue(key as keyof RefugeFormData, String(value))
+      if (!value) continue
+      if (key === 'dob') {
+        form.setValue(key, normalizeRefugeDob(value) ?? '')
+      } else if (key === 'contactNumber') {
+        const phone = normalizeRefugePhone(value)
+        form.setValue(key, phone ?? value)
+        setPhoneOverride(!phone || (!phone.startsWith('+65') && !phone.startsWith('+60')))
+      } else {
+        form.setValue(key, value)
+      }
     }
     prefillAppliedRef.current = true
   }, [initialValues, form])
@@ -183,27 +193,6 @@ export function RefugeRegistrationForm({
   const onSubmit = async (data: RefugeFormData) => {
     setIsSubmitting(true)
     try {
-      const phoneNumber = data.contactNumber || ''
-      if (phoneOverride) {
-        if (!/^\+\d+$/.test(phoneNumber)) {
-          toast({
-            variant: "destructive",
-            title: "错误 / Error",
-            description: '电话号码格式无效。必须以+开头，后跟数字 / Invalid phone number format. Must start with + followed by numbers'
-          })
-          return
-        }
-      } else {
-        if (!isValidPhoneNumber(phoneNumber)) {
-          toast({
-            variant: "destructive",
-            title: "错误 / Error",
-            description: '联系号码无效 / Invalid phone number'
-          })
-          return
-        }
-      }
-
       const browserKey = getRefugeBrowserKey(!registrationId)
       const headers = new Headers({ 'Content-Type': 'application/json' })
       if (browserKey) headers.set('X-Refuge-Browser-Key', browserKey)
@@ -219,13 +208,14 @@ export function RefugeRegistrationForm({
         throw new Error(errorData.error || 'Failed to submit registration')
       }
 
+      const { recoveryToken: nextRecoveryToken } = recoveryToken ? await response.json() : {}
       setCanRevisit(Boolean(browserKey))
       setIsSubmitted(true)
       toast({
         title: "成功 / Success",
         description: registrationId ? '修改已保存 / Changes saved' : '报名成功！/ Registration successful!'
       })
-      onSubmitted?.()
+      onSubmitted?.(data, nextRecoveryToken)
     } catch (error: any) {
       console.error('Error submitting refuge registration:', error)
       toast({
@@ -329,31 +319,28 @@ export function RefugeRegistrationForm({
 
               <FormField
                 control={form.control}
-                name="age"
+                name="dob"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-grey-700 font-medium">年龄 Age *</FormLabel>
+                    <FormLabel className="text-grey-700 font-medium">出生日期 DOB *</FormLabel>
                     <FormControl>
-                      <Input type="number" placeholder="请输入年龄 / Please enter age" {...field} className="border-orange-200 focus:border-orange-400" />
+                      <Input type="date" max={refugeToday()} {...field} className="border-orange-200 focus:border-orange-400" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="dob"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-grey-700 font-medium">出生日期 DOB *</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} className="border-orange-200 focus:border-orange-400" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <div className="space-y-2">
+                <label htmlFor="refuge-age" className="text-sm font-medium text-grey-700">年龄 / Age</label>
+                <Input
+                  id="refuge-age"
+                  readOnly
+                  value={age ?? ''}
+                  placeholder="按出生日期计算 / Calculated from date of birth"
+                  className="border-orange-200 bg-grey-50"
+                />
+              </div>
 
               <FormField
                 control={form.control}
@@ -361,7 +348,7 @@ export function RefugeRegistrationForm({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-grey-700 font-medium">性别 Gender *</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger className="border-orange-200 focus:border-orange-400">
                           <SelectValue placeholder="请选择 / Please select" />
