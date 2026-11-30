@@ -84,7 +84,7 @@ export function RefugeRegistrationForm({
   variant?: 'page' | 'dialog'
   initialValues?: RefugeFormInitialValues
   autoFocusEnglishName?: boolean
-  onSubmitted?: () => void
+  onSubmitted?: (data: RefugeFormData, nextRecoveryToken?: string) => void
   registrationId?: string
   recoveryToken?: string
   eventId?: string
@@ -219,13 +219,14 @@ export function RefugeRegistrationForm({
         throw new Error(errorData.error || 'Failed to submit registration')
       }
 
+      const { recoveryToken: nextRecoveryToken } = recoveryToken ? await response.json() : {}
       setCanRevisit(Boolean(browserKey))
       setIsSubmitted(true)
       toast({
         title: "成功 / Success",
         description: registrationId ? '修改已保存 / Changes saved' : '报名成功！/ Registration successful!'
       })
-      onSubmitted?.()
+      onSubmitted?.(data, nextRecoveryToken)
     } catch (error: any) {
       console.error('Error submitting refuge registration:', error)
       toast({
@@ -361,7 +362,7 @@ export function RefugeRegistrationForm({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-grey-700 font-medium">性别 Gender *</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger className="border-orange-200 focus:border-orange-400">
                           <SelectValue placeholder="请选择 / Please select" />

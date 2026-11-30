@@ -31,8 +31,7 @@ function signature(id: string, expiry: number, fields: RefugeFormData) {
   return sign(JSON.stringify(['edit', id, expiry, ...refugeFieldOrder.map(key => fields[key])]));
 }
 
-export function issueRecoveryToken(id: string, fields: RefugeFormData) {
-  const expiry = Date.now() + 15 * 60_000;
+export function issueRecoveryToken(id: string, fields: RefugeFormData, expiry = Date.now() + 15 * 60_000) {
   return `${expiry}.${signature(id, expiry, fields)}`;
 }
 

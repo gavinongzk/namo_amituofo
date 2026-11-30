@@ -216,8 +216,14 @@ function RefugeResponses({ eventId, eventTitle }: { eventId?: string; eventTitle
           recoveryToken={editing?.recoveryToken}
           eventId={recoveredResponse ? undefined : eventId}
           autoFocusEnglishName={Boolean(editing) || (!skipPrefill && searchParams?.get('autofocus') === '1')}
-          onSubmitted={() => {
-            if (!recoveredResponse) setSelection(editing?._id ?? 'new')
+          onSubmitted={(data, nextRecoveryToken) => {
+            if (recoveredResponse && nextRecoveryToken) {
+              setRecovered(responses => responses.map(response => response._id === recoveredResponse._id
+                ? { ...response, ...data, recoveryToken: nextRecoveryToken }
+                : response))
+            } else {
+              setSelection(editing?._id ?? 'new')
+            }
             setRefresh(value => value + 1)
           }}
           onRegisterAnother={startNewRegistration}

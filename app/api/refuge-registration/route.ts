@@ -185,12 +185,14 @@ export async function PATCH(request: NextRequest) {
 
     await connectToDatabase();
     let filter: Record<string, unknown> = { _id: registrationId, browserKeyHash, ...(eventId ? { eventId } : {}) };
+    let nextRecoveryToken: string | undefined;
     if (recoveryToken !== undefined) {
       const record = await RefugeRegistration.findById(registrationId).select(responseFields).lean<RecoveryRecord>();
-      if (!record || !validRecoveryToken(recoveryToken, registrationId, record)) {
+      if (!record || typeof recoveryToken !== 'string' || !validRecoveryToken(recoveryToken, registrationId, record)) {
         return NextResponse.json({ error: '编辑权限已过期，请重新查找 / Edit access expired. Find your response again.' }, { status: 403 });
       }
       filter = { _id: registrationId, ...recoveryFields(record) };
+      nextRecoveryToken = issueRecoveryToken(registrationId, fields.data, Number(recoveryToken.split('.')[0]));
     }
     const registration = await RefugeRegistration.findOneAndUpdate(
       filter,
@@ -201,7 +203,7 @@ export async function PATCH(request: NextRequest) {
     if (!registration) {
       return NextResponse.json({ error: '未找到报名资料 / Registration not found' }, { status: 404 });
     }
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, recoveryToken: nextRecoveryToken });
   } catch (error) {
     console.error('Error editing refuge registration:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
