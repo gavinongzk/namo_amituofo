@@ -4,8 +4,8 @@ import RefugeRegistration from '@/lib/database/models/refugeRegistration.model';
 import { auth } from '@clerk/nextjs';
 import { createHash } from 'node:crypto';
 import { countRecoveryAttempt } from '@/lib/database/models/refugeRecoveryRate.model';
-import { issueRecoveryToken, normalizeRecoveryPhone, recoveryFields, recoveryPhonePattern, recoveryRateKey, validRecoveryToken } from '@/lib/forms/refugeRecovery';
-import { refugeFormSchema, refugeFieldOrder, type RefugeFormData } from '@/lib/forms/refugeForm';
+import { issueRecoveryToken, normalizeRecoveryPhone, recoveryFields, recoveryDobVariants, recoveryPhonePattern, recoveryRateKey, validRecoveryToken } from '@/lib/forms/refugeRecovery';
+import { normalizeRefugeDob, refugeAge, refugeFormSchema, refugeFieldOrder, type RefugeFormData } from '@/lib/forms/refugeForm';
 
 const objectIdPattern = /^[a-f0-9]{24}$/i;
 const responseFields = ['createdAt', ...refugeFieldOrder].join(' ');
@@ -71,7 +71,8 @@ async function recoverResponse(request: NextRequest, body: { contactNumber?: unk
   const headers = { 'Cache-Control': 'private, no-store' };
   const reply = (data: object, status = 200) => NextResponse.json(data, { status, headers });
   const phone = typeof body.contactNumber === 'string' ? normalizeRecoveryPhone(body.contactNumber.trim()) : null;
-  if (!phone || typeof body.dob !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.dob)) {
+  const dob = typeof body.dob === 'string' ? normalizeRefugeDob(body.dob) : null;
+  if (!phone || !dob || refugeAge(dob) === null) {
     return reply({ error: '请输入有效的电话号码和出生日期 / Enter a valid phone number and date of birth' }, 400);
   }
 
@@ -82,7 +83,7 @@ async function recoverResponse(request: NextRequest, body: { contactNumber?: unk
   }
 
   const records = await RefugeRegistration.find({
-    dob: body.dob, contactNumber: recoveryPhonePattern(phone),
+    dob: { $in: recoveryDobVariants(dob) }, contactNumber: recoveryPhonePattern(phone),
   }).select(responseFields).sort({ createdAt: -1 }).lean<RecoveryRecord[]>();
   if (!records.length) {
     return reply({ error: '未找到匹配的报名 / No matching response. Check the original phone number and date of birth.' }, 404);
@@ -93,6 +94,7 @@ async function recoverResponse(request: NextRequest, body: { contactNumber?: unk
       _id: record._id,
       createdAt: record.createdAt,
       ...fields,
+      dob,
       contactNumber: phone,
       recoveryToken: issueRecoveryToken(String(record._id), fields),
     };
@@ -105,38 +107,19 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     if (request.nextUrl.searchParams.get('scope') === 'recover') return await recoverResponse(request, body ?? {});
-    const {
-      chineseName,
-      englishName,
-      age,
-      dob,
-      gender,
-      contactNumber,
-      address,
-      eventId
-    } = body;
-
+    const eventId = body?.eventId;
     if (eventId !== undefined && (typeof eventId !== 'string' || !objectIdPattern.test(eventId))) {
       return NextResponse.json({ error: 'Invalid event ID' }, { status: 400 });
     }
 
-    // Validate required fields
-    if (!chineseName || !englishName || !age || !dob || !gender || !contactNumber || !address) {
-      return NextResponse.json(
-        { error: 'Missing required fields / 缺少必填项' },
-        { status: 400 }
-      );
+    const fields = refugeFormSchema.safeParse(body);
+    if (!fields.success) {
+      return NextResponse.json({ error: fields.error.issues[0]?.message }, { status: 400 });
     }
 
     // Create registration record
     const registrationDoc = await RefugeRegistration.create({
-      chineseName,
-      englishName,
-      age,
-      dob,
-      gender,
-      contactNumber,
-      address,
+      ...fields.data,
       eventId,
       browserKeyHash: getBrowserKeyHash(request) ?? undefined,
       createdAt: new Date()
@@ -176,11 +159,11 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid event ID' }, { status: 400 });
     }
     const fields = refugeFormSchema.safeParse(body);
-    if (typeof registrationId !== 'string' || !objectIdPattern.test(registrationId) || !fields.success) {
+    if (typeof registrationId !== 'string' || !objectIdPattern.test(registrationId)) {
       return NextResponse.json({ error: '资料无效 / Invalid registration details' }, { status: 400 });
     }
-    if (!['male', 'female'].includes(fields.data.gender)) {
-      return NextResponse.json({ error: '性别无效 / Invalid gender' }, { status: 400 });
+    if (!fields.success) {
+      return NextResponse.json({ error: fields.error.issues[0]?.message }, { status: 400 });
     }
 
     await connectToDatabase();

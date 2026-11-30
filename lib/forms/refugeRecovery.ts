@@ -1,13 +1,20 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { refugeFieldOrder, type RefugeFormData } from './refugeForm';
 
-export function normalizeRecoveryPhone(value: string) {
-  if (value.length > 40 || !/^\+?[\d\s().-]+$/.test(value)) return null;
-  const digits = value.replace(/\D/g, '');
-  const input = !value.startsWith('+') && /^(65|60)\d{8,10}$/.test(digits) ? `+${digits}` : value;
-  const phone = parsePhoneNumberFromString(input, 'SG');
-  return phone?.isValid() ? phone.number : null;
+export { normalizeRefugePhone as normalizeRecoveryPhone } from './refugeForm';
+
+export function recoveryDobVariants(dob: string) {
+  const [year, month, day] = dob.split('-');
+  const variants = new Set<string>();
+  for (const separator of ['-', '/']) {
+    for (const m of [month, String(Number(month))]) {
+      for (const d of [day, String(Number(day))]) {
+        variants.add([year, m, d].join(separator));
+        variants.add([d, m, year].join(separator));
+      }
+    }
+  }
+  return [...variants];
 }
 
 export function recoveryPhonePattern(phone: string) {
