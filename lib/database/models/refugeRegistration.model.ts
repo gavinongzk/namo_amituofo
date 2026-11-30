@@ -57,6 +57,7 @@ const RefugeRegistrationSchema = new Schema<IRefugeRegistration>({
 });
 
 RefugeRegistrationSchema.index({ createdAt: -1 });
+RefugeRegistrationSchema.index({ dob: 1 });
 RefugeRegistrationSchema.index({ browserKeyHash: 1, createdAt: -1 }, { partialFilterExpression: { browserKeyHash: { $exists: true } } });
 
 const RefugeRegistration = models.RefugeRegistration || model<IRefugeRegistration>('RefugeRegistration', RefugeRegistrationSchema);

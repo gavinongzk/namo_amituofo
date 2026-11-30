@@ -77,6 +77,7 @@ export function RefugeRegistrationForm({
   autoFocusEnglishName = false,
   onSubmitted,
   registrationId,
+  recoveryToken,
   eventId,
   onRegisterAnother,
 }: {
@@ -85,6 +86,7 @@ export function RefugeRegistrationForm({
   autoFocusEnglishName?: boolean
   onSubmitted?: () => void
   registrationId?: string
+  recoveryToken?: string
   eventId?: string
   onRegisterAnother?: () => void
 }) {
@@ -209,7 +211,7 @@ export function RefugeRegistrationForm({
       const response = await fetch('/api/refuge-registration', {
         method: registrationId ? 'PATCH' : 'POST',
         headers,
-        body: JSON.stringify({ ...data, registrationId, eventId }),
+        body: JSON.stringify({ ...data, registrationId, recoveryToken, eventId }),
       })
 
       if (!response.ok) {
@@ -251,7 +253,9 @@ export function RefugeRegistrationForm({
               Rejoice in your sincere aspiration. Please be present on the event day. Namo Amituofo.
             </p>}
             <p className="mt-2 text-sm text-grey-700">
-              {canRevisit
+              {recoveryToken
+                ? '日后可用电话号码和出生日期再次查找此报名。 / Use the saved phone number and date of birth to find this response again.'
+                : canRevisit
                 ? '请使用此浏览器返回皈依报名表，查看或修改已提交的资料。 / Return to the refuge form in this browser to view or edit your responses.'
                 : '此浏览器无法保存修改权限。请联系管理员修改资料。 / This browser could not save edit access. Contact an administrator to change your responses.'}
             </p>
