@@ -161,6 +161,9 @@ importers:
       jsqr:
         specifier: ^1.4.0
         version: 1.4.0
+      libphonenumber-js:
+        specifier: 1.11.9
+        version: 1.11.9
       lodash:
         specifier: ^4.17.21
         version: 4.17.21
