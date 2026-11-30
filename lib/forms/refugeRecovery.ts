@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { parsePhoneNumber } from 'react-phone-number-input';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { refugeFieldOrder, type RefugeFormData } from './refugeForm';
 
 export function normalizeRecoveryPhone(value: string) {
   if (value.length > 40 || !/^\+?[\d\s().-]+$/.test(value)) return null;
   const digits = value.replace(/\D/g, '');
   const input = !value.startsWith('+') && /^(65|60)\d{8,10}$/.test(digits) ? `+${digits}` : value;
-  const phone = parsePhoneNumber(input, 'SG');
+  const phone = parsePhoneNumberFromString(input, 'SG');
   return phone?.isValid() ? phone.number : null;
 }
 
