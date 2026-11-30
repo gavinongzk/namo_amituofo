@@ -10,12 +10,12 @@ import type { RefugeFormData } from '@/lib/forms/refugeForm'
 
 type Submission = RefugeFormData & { _id: string; createdAt: string }
 
-export default function RefugeRegistrationClient() {
+export default function RefugeRegistrationClient({ eventTitle }: { eventTitle?: string }) {
   const eventId = useSearchParams()?.get('eventId') || undefined
-  return <RefugeResponses key={eventId ?? 'all'} eventId={eventId} />
+  return <RefugeResponses key={eventId ?? 'all'} eventId={eventId} eventTitle={eventTitle} />
 }
 
-function RefugeResponses({ eventId }: { eventId?: string }) {
+function RefugeResponses({ eventId, eventTitle }: { eventId?: string; eventTitle?: string }) {
   const searchParams = useSearchParams()
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [selection, setSelection] = useState<string | null>(null)
@@ -81,6 +81,10 @@ function RefugeResponses({ eventId }: { eventId?: string }) {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 px-4 py-8">
+      <header className="mx-auto mb-5 max-w-4xl">
+        <h1 className="text-2xl font-bold text-primary-900">皈依报名 / Refuge registration</h1>
+        {eventTitle && <p className="mt-1 break-words text-primary-800">{eventTitle}</p>}
+      </header>
       {loading && <p className="mx-auto max-w-4xl" role="status">正在载入报名资料 / Loading responses</p>}
       {(submissions.length > 0 || loadFailed) && (
         <section className="mx-auto mb-4 max-w-4xl rounded-xl bg-white p-4 shadow-sm">
@@ -94,6 +98,11 @@ function RefugeResponses({ eventId }: { eventId?: string }) {
             }}>
               无法载入资料，重试 / Could not load responses. Retry
             </Button>
+          )}
+          {submissions.length > 0 && (
+            <p className="mt-1 text-sm text-primary-700">
+              请使用提交报名时的浏览器查看或修改资料。 / Use the browser you submitted with to view or edit responses.
+            </p>
           )}
           <ul className="divide-y">
             {submissions.map(submission => (
@@ -114,11 +123,6 @@ function RefugeResponses({ eventId }: { eventId?: string }) {
             </Button>
           )}
         </section>
-      )}
-      {editing && (
-        <h2 className="mx-auto mb-4 max-w-4xl font-semibold text-orange-800">
-          修改皈依报名 / Edit Refuge Response
-        </h2>
       )}
       {!loading && !loadFailed && !chooseResponse && (
         <RefugeRegistrationForm

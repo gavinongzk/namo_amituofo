@@ -120,6 +120,11 @@ export default function ClappingExerciseVolunteerPage() {
       <div className="max-w-5xl mx-auto">
         {/* Header Section */}
         <div className="text-center mb-12">
+          <div className="mb-4 flex justify-start sm:justify-end">
+            <Button asChild className="min-h-11 bg-primary-700 hover:bg-primary-800">
+              <a href="#volunteer-application">填写义工申请 / Apply to volunteer</a>
+            </Button>
+          </div>
           {/* Clapping Exercise Image */}
           <div className="mb-8 relative">
             <div className="absolute inset-0 bg-gradient-to-t from-orange-900/20 to-transparent rounded-2xl"></div>
@@ -309,7 +314,7 @@ export default function ClappingExerciseVolunteerPage() {
         </Card>
 
         {/* Registration Form */}
-        <Card className="p-8 shadow-xl border-0 bg-white/95 backdrop-blur-sm">
+        <Card id="volunteer-application" tabIndex={-1} className="scroll-mt-24 border border-primary-200 bg-white p-4 sm:p-8">
           <div className="text-center mb-8">
             <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-orange-500 to-red-500 rounded-full mb-4">
               <span className="text-white text-2xl">📝</span>
