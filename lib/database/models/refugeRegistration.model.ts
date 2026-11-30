@@ -1,4 +1,4 @@
-import { Schema, model, models, Document } from 'mongoose';
+import { Schema, model, models, Document, Types } from 'mongoose';
 
 export interface IRefugeRegistration extends Document {
   createdAt: Date;
@@ -11,6 +11,7 @@ export interface IRefugeRegistration extends Document {
   address: string;
   remarks?: string;
   browserKeyHash?: string;
+  eventId?: Types.ObjectId;
 }
 
 const RefugeRegistrationSchema = new Schema<IRefugeRegistration>({
@@ -47,6 +48,7 @@ const RefugeRegistrationSchema = new Schema<IRefugeRegistration>({
     type: String,
     required: true,
   },
+  eventId: { type: Schema.Types.ObjectId, ref: 'Event' },
   browserKeyHash: { type: String, select: false },
   remarks: {
     type: String,

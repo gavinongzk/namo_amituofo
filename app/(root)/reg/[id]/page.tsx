@@ -10,7 +10,7 @@ import 'jspdf-autotable';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { OrderDetailsPageProps } from '@/types';
-import { Pencil, X, Check, Loader2, RotateCcw, Edit } from 'lucide-react';
+import { Pencil, X, Check, ArrowDown, ArrowRight, CalendarDays, ChevronDown, Download, Flower2, MapPin, Maximize2, ScanLine } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { convertPhoneNumbersToLinks, prepareRegistrationIdentifiers, toChineseOrdinal } from '@/lib/utils';
@@ -19,20 +19,11 @@ import QrCodeWithLogo from '@/components/shared/QrCodeWithLogo';
 import * as Sentry from '@sentry/nextjs';
 import { isEqual } from 'lodash';
 import { useRouter } from 'next/navigation';
-import { useSearchParams } from 'next/navigation';
 import { useUser } from "@clerk/nextjs";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RefugeRegistrationForm } from '@/components/shared/RefugeRegistrationForm';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { Card } from '@/components/ui/card'
 import Link from 'next/link'
-
-// Define inline styles for custom UI elements
-const styles = `
-  .rotate-20 {
-    transform: rotate(-20deg);
-  }
-`;
 
 interface CancelButtonProps {
   groupId: string;
@@ -209,10 +200,7 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
   const [error, setError] = useState<string | null>(null);
   const { user } = useUser();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const debugRefuge = searchParams?.get('debugRefuge') === '1';
-  const [showRefugeDialog, setShowRefugeDialog] = useState(false);
-  const [selectedRefugeIndex, setSelectedRefugeIndex] = useState(0);
+  const qrPreviewTrigger = useRef<HTMLButtonElement | null>(null);
   const [qrPreview, setQrPreview] = useState<{
     qrCode: string;
     queueNumber?: string;
@@ -730,7 +718,6 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
     setEditValue('');
   };
 
-  // -------- Refuge auto-redirect (must stay ABOVE any early returns to satisfy Rules of Hooks) --------
   const allOrders = order
     ? [order, ...(relatedOrders || []).filter(relatedOrder => relatedOrder && relatedOrder._id !== order._id)]
     : [];
@@ -749,52 +736,13 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
       return aNum - bNum;
     });
 
-  const getGroupFieldValue = (group: any, predicate: (field: CustomField) => boolean) => {
-    const field = (group?.fields || []).find((f: CustomField) => predicate(f));
-    return field?.value ? String(field.value) : '';
-  };
-
-  const hasRefugeQuestion = (field: CustomField) =>
-    field.type === 'radio' && fieldLooksLikeRefugeQuestion(field);
-
-  const refugeEnabled = order?.event?.showRefugeQuestion !== false && (
+  const eventId = order?.event?._id;
+  const refugeEnabled = eventId && order?.event?.showRefugeQuestion !== false && (
     order?.eventSupportsRefuge ??
-    allCustomFieldValues.some(group => group.fields.some(hasRefugeQuestion))
+    allCustomFieldValues.some(group => group.fields.some(field =>
+      field.type === 'radio' && fieldLooksLikeRefugeQuestion(field)
+    ))
   );
-
-  const doesGroupWantRefuge = (group: any) => {
-    const refugeAnswer = getGroupFieldValue(group, hasRefugeQuestion);
-    const normalized = refugeAnswer.trim().toLowerCase();
-    return normalized === 'yes' || normalized === 'y' || normalized === 'true' || normalized === '是';
-  };
-
-  const refugeCandidates = allCustomFieldValues
-    .map((group: any) => {
-      const englishName = getGroupFieldValue(group, (f) => /name|名字/i.test(f.label || '')) || '';
-      const contactNumber =
-        getGroupFieldValue(group, (f) => f.type === 'phone' || /phone|联系号码/i.test(f.label || '')) || '';
-
-      return {
-        groupId: String(group.groupId || ''),
-        queueNumber: String(group.queueNumber || ''),
-        englishName,
-        contactNumber,
-        wantsRefuge: doesGroupWantRefuge(group),
-      };
-    })
-    .filter((c) => c.wantsRefuge);
-
-  useEffect(() => {
-    if (!order || !refugeEnabled || refugeCandidates.length === 0) return;
-    if (typeof window === 'undefined') return;
-
-    const storageKey = `refuge_popup_dismissed:${id}`;
-    if (sessionStorage.getItem(storageKey) === '1') return;
-    setSelectedRefugeIndex(0);
-    setShowRefugeDialog(true);
-  }, [id, order, refugeEnabled, refugeCandidates.length]);
-
-  // --------------------------------------------------------------------------------------------------
 
   if (isLoading) {
     return <div className="wrapper my-8 text-center">加载中... Loading...</div>;
@@ -804,434 +752,340 @@ const OrderDetailsPage: React.FC<OrderDetailsPageProps> = ({ params: { id } }) =
     return <div className="wrapper my-8 text-center text-2xl font-bold text-red-500">报名资料未找到 Registration not found</div>;
   }
 
+  const eventStart = order.event?.startDateTime
+    ? formatBilingualDateTime(new Date(order.event.startDateTime))
+    : null;
+  const eventEnd = order.event?.endDateTime
+    ? formatBilingualDateTime(new Date(order.event.endDateTime))
+    : null;
+  const hasQrCode = allCustomFieldValues.some(group => !group.cancelled && group.qrCode);
+
   return (
-    <div className="my-4 sm:my-8 max-w-full sm:max-w-4xl mx-2 sm:mx-auto">
-      <style jsx global>{styles}</style>
-      
-      <div>
-        <section className="bg-gradient-to-r from-primary-50 to-primary-100 bg-dotted-pattern bg-cover bg-center py-2 sm:py-3 md:py-6 rounded-t-xl sm:rounded-t-2xl">
-          <h3 className="text-lg sm:text-xl md:text-2xl font-bold text-center text-primary-500">
-            报名成功 Successful Registration
-          </h3>
-          <p className="text-center text-primary-600 mt-2">
-            当天请在报到处以此二维码点名。/ Please use this QR code to take attendance at the registration counter on the event day.
+    <div className="mx-auto my-4 max-w-6xl px-3 text-primary-900 sm:my-8 sm:px-6">
+      <header className="rounded-2xl border border-primary-200 bg-primary-50 px-5 py-6 sm:px-8 sm:py-8">
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-primary-700">
+          <Check aria-hidden="true" className="h-4 w-4" />
+          报名成功 / Registration confirmed
+        </div>
+        <h1 className="break-words text-2xl font-bold leading-tight sm:text-4xl">{order.event?.title || '活动 / Event'}</h1>
+        {eventStart && (
+          <p className="mt-4 flex items-start gap-2 text-sm text-primary-800">
+            <CalendarDays aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              {eventStart.cn.dateOnly} · {eventStart.cn.timeOnly}
+              {eventEnd && <> – {eventEnd.cn.dateOnly !== eventStart.cn.dateOnly && `${eventEnd.cn.dateOnly} · `}{eventEnd.cn.timeOnly}</>}
+            </span>
           </p>
-        </section>
+        )}
+        {order.event?.location && (
+          <a
+            href={convertToGoogleMapsLink(order.event.location).webUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex w-fit max-w-full items-start gap-2 text-sm text-primary-800 underline underline-offset-4"
+          >
+            <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <span className="break-words">{order.event.location}</span>
+          </a>
+        )}
+        {refugeEnabled && (
+          <a href="#refuge-registration" className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-700 underline underline-offset-4 lg:hidden">
+            皈依报名 / Refuge registration <ArrowDown aria-hidden="true" className="h-4 w-4" />
+          </a>
+        )}
+      </header>
 
-        <div className="bg-white shadow-lg rounded-b-xl sm:rounded-b-2xl overflow-hidden">
-          <div className="p-2 sm:p-3 md:p-6 space-y-3 sm:space-y-4 md:space-y-6">
-            {refugeEnabled && (
-              <Button asChild variant="outline" className="h-auto whitespace-normal text-center">
-                <Link href="/refuge-registration">
-                  皈依报名或修改资料 / Register for Refuge or Edit Responses
-                </Link>
-              </Button>
-            )}
+      <Dialog
+        open={!!qrPreview}
+        onOpenChange={(open) => {
+          if (!open) setQrPreview(null);
+        }}
+      >
+        <DialogContent
+          className="max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-md overflow-y-auto"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            qrPreviewTrigger.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>二维码 QR Code</DialogTitle>
+            <DialogDescription>
+              {qrPreview?.participantLabel ? `${qrPreview.participantLabel} — ` : ''}
+              {qrPreview?.queueNumber ? `Queue #${qrPreview.queueNumber}` : ''}
+            </DialogDescription>
+          </DialogHeader>
 
-            <Dialog
-              open={refugeEnabled && showRefugeDialog}
-              onOpenChange={(open) => {
-                setShowRefugeDialog(open);
-                if (!open && typeof window !== 'undefined') {
-                  sessionStorage.setItem(`refuge_popup_dismissed:${id}`, '1');
-                }
-              }}
-            >
-              <DialogContent className="max-w-3xl w-[96vw] max-h-[85vh] overflow-y-auto">
-                <DialogHeader>
-                  <DialogTitle>皈依报名 / Refuge Registration</DialogTitle>
-                  <DialogDescription>
-                    您选择了“要皈依”。请在此完成皈依报名表单。 / You selected “Yes” for refuge. Please complete the form here.
-                  </DialogDescription>
-                </DialogHeader>
-
-                {refugeCandidates.length > 1 && (
-                  <div className="space-y-2">
-                    <div className="text-sm text-grey-700 font-medium">
-                      请选择要填写的参加者 / Choose participant
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {refugeCandidates.map((c, idx) => (
-                        <Button
-                          key={`${c.groupId}-${c.queueNumber}`}
-                          type="button"
-                          variant={idx === selectedRefugeIndex ? "default" : "outline"}
-                          onClick={() => setSelectedRefugeIndex(idx)}
-                        >
-                          {c.englishName || `Queue ${c.queueNumber}`}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <RefugeRegistrationForm
-                  key={selectedRefugeIndex}
-                  variant="dialog"
-                  initialValues={{
-                    englishName: refugeCandidates[selectedRefugeIndex]?.englishName || '',
-                    contactNumber: refugeCandidates[selectedRefugeIndex]?.contactNumber || '',
-                  }}
-                  autoFocusEnglishName
-                  onSubmitted={() => {
-                    if (typeof window !== 'undefined') {
-                      sessionStorage.setItem(`refuge_popup_dismissed:${id}`, '1');
-                    }
-                  }}
+          {qrPreview?.qrCode && (
+            <div className="flex flex-col items-center gap-3">
+              <div className="bg-white rounded-xl border border-grey-200 shadow-sm p-3 w-full max-w-[400px] aspect-square">
+                <QRCodeDisplay
+                  qrCode={qrPreview.qrCode}
+                  isAttended={false}
+                  isNewlyMarked={false}
+                  queueNumber={qrPreview.queueNumber}
+                  mode="scan"
                 />
-
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      if (typeof window !== 'undefined') {
-                        sessionStorage.setItem(`refuge_popup_dismissed:${id}`, '1');
-                      }
-                      setShowRefugeDialog(false);
-                    }}
-                  >
-                    暂不 / Not now
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-
-            <Dialog
-              open={!!qrPreview}
-              onOpenChange={(open) => {
-                if (!open) setQrPreview(null);
-              }}
-            >
-              <DialogContent className="max-w-md w-[96vw]">
-                <DialogHeader>
-                  <DialogTitle>二维码 QR Code</DialogTitle>
-                  <DialogDescription>
-                    {qrPreview?.participantLabel ? `${qrPreview.participantLabel} — ` : ''}
-                    {qrPreview?.queueNumber ? `Queue #${qrPreview.queueNumber}` : ''}
-                  </DialogDescription>
-                </DialogHeader>
-
-                {qrPreview?.qrCode && (
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="bg-white rounded-xl border border-grey-200 shadow-sm p-3 w-[88vw] max-w-[400px] aspect-square">
-                      <QRCodeDisplay
-                        qrCode={qrPreview.qrCode}
-                        isAttended={false}
-                        isNewlyMarked={false}
-                        queueNumber={qrPreview.queueNumber}
-                        mode="scan"
-                      />
-                    </div>
-                    <div className="text-xs text-grey-600 text-center">
-                      提示：把手机屏幕亮度调高，会更容易扫描。<br />
-                      Tip: Increase screen brightness for faster scanning.
-                    </div>
-                    <div className="flex gap-2">
-                      <Button type="button" variant="outline" onClick={() => setQrPreview(null)}>
-                        关闭 / Close
-                      </Button>
-                      <Button type="button" asChild>
-                        <a
-                          href={qrPreview.qrCode}
-                          download={`qr-${qrPreview.queueNumber || 'code'}.png`}
-                        >
-                          保存二维码 / Save
-                        </a>
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
-
-            {debugRefuge && (
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-xs text-yellow-900">
-                <div className="font-semibold mb-2">Debug: refuge redirect</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div><span className="font-semibold">orderId:</span> {order._id}</div>
-                  <div><span className="font-semibold">refugeCandidates:</span> {refugeCandidates.length}</div>
-                </div>
-                <div className="mt-2 space-y-1">
-                  {allCustomFieldValues.map((g: any) => {
-                    const refugeField = (g?.fields || []).find((f: CustomField) => fieldLooksLikeRefugeQuestion(f));
-                    const refugeLabel = refugeField?.label || '';
-                    const refugeValue = refugeField?.value || '';
-                    return (
-                      <div key={String(g.groupId)} className="break-all">
-                        <span className="font-semibold">group</span> {String(g.groupId)} / <span className="font-semibold">queue</span> {String(g.queueNumber)} — <span className="font-semibold">refugeValue</span>: {String(refugeValue)} — <span className="font-semibold">label</span>: {String(refugeLabel).slice(0, 80)}{String(refugeLabel).length > 80 ? '…' : ''}
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
-            )}
-            <div className="bg-grey-50 p-2 sm:p-3 md:p-4 rounded-lg sm:rounded-xl">
-              <h4 className="text-sm sm:text-base md:text-lg font-bold mb-1 md:mb-2 text-primary-700">活动 Event: {order.event?.title || 'N/A'}</h4>
+              <div className="text-xs text-grey-600 text-center">
+                提示：把手机屏幕亮度调高，会更容易扫描。<br />
+                Tip: Increase screen brightness for faster scanning.
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={() => setQrPreview(null)}>
+                  关闭 / Close
+                </Button>
+                <Button type="button" asChild>
+                  <a
+                    href={qrPreview.qrCode}
+                    download={`qr-${qrPreview.queueNumber || 'code'}.png`}
+                  >
+                    保存二维码 / Save
+                  </a>
+                </Button>
+              </div>
             </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
-            <div className="bg-grey-50 p-2 sm:p-3 md:p-4 rounded-lg sm:rounded-xl text-sm sm:text-base">
-              <p>
-                <span className="font-semibold">日期时间 Date & Time: </span> 
-                {order.event?.startDateTime ? (
-                  <>
-                    {formatBilingualDateTime(new Date(order.event.startDateTime)).cn.dateOnly} 
-                    <span className="ml-1">
-                      {formatBilingualDateTime(new Date(order.event.startDateTime)).cn.timeOnly} - {formatBilingualDateTime(new Date(order.event.endDateTime || '')).cn.timeOnly.replace(/^[上下]午/, '')}
-                    </span>
-                  </>
-                ) : 'N/A'}
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <section aria-labelledby="check-in-heading" className="min-w-0">
+          <div className="mb-4">
+            <h2 id="check-in-heading" className="flex items-center gap-2 text-xl font-bold">
+              <ScanLine aria-hidden="true" className="h-5 w-5 text-primary-700" />
+              报到二维码 / Check-in QR codes
+            </h2>
+            {hasQrCode && (
+              <p className="mt-1 text-sm leading-relaxed text-primary-700">
+                请在报到处出示参加者的二维码。<br />
+                Show each participant’s QR code at the check-in counter.
               </p>
-              {order.event?.location && <p><span className="font-semibold">地点 Location:</span> {order.event.location}</p>}
-            </div>
-
+            )}
+          </div>
+          <div className="space-y-4">
             {/* Display all participants sorted by queue number */}
             {allCustomFieldValues.map((group, index) => {
               if (!group) return null;
               
+              const participantLabel = `${toChineseOrdinal(index + 1)}参加者 / Participant ${index + 1}`;
+              const participantName = group.fields.find(field => field.label.toLowerCase().includes('name'))?.value;
+              const qrCode = group.qrCode;
+              const openPreview = (event: React.MouseEvent<HTMLButtonElement>) => {
+                if (!qrCode) return;
+                qrPreviewTrigger.current = event.currentTarget;
+                setQrPreview({ qrCode, queueNumber: group.queueNumber, participantLabel });
+              };
+
               return (
-                <div key={group.groupId} className={`mt-3 sm:mt-4 md:mt-6 bg-white shadow-md rounded-lg sm:rounded-xl overflow-hidden ${group.cancelled ? 'opacity-75 relative' : ''}`}>
-                  {group.cancelled && (
-                    <div className="absolute inset-0 z-10 bg-grey-200/30 pointer-events-none flex items-center justify-center overflow-hidden">
-                      <div className="rotate-20 bg-red-100 text-red-800 px-8 py-2 text-xl font-bold shadow-lg opacity-90 absolute">
-                        已取消 CANCELLED
-                      </div>
+                <article key={`${group.orderId}-${group.groupId}`} className="overflow-hidden rounded-2xl border border-primary-200 bg-white">
+                  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-primary-100 bg-primary-50 px-4 py-3.5 sm:px-5">
+                    <div className="min-w-0">
+                      <h3 className="break-words text-base font-bold">{participantName || participantLabel}</h3>
+                      {participantName && <p className="text-xs text-primary-700">{participantLabel}</p>}
+                      {group.cancelled && <p className="mt-1 text-sm font-semibold text-red-800">已取消 / Cancelled</p>}
                     </div>
-                  )}
-                  <div className={`${group.cancelled ? 'bg-grey-500' : 'bg-primary-500'} p-2 sm:p-3 md:p-4`}>
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                      <div className="flex flex-col gap-1 flex-1">
-                        <h5 className="text-sm sm:text-base md:text-lg font-semibold text-white flex items-center gap-2 flex-wrap">
-                          <span>{toChineseOrdinal(index + 1)}参加者 Participant {index + 1}</span>
-                          {group.cancelled && (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                              已取消 Cancelled
-                            </span>
-                          )}
-                        </h5>
-                        <div className="text-white/90 text-sm sm:text-base">
-                          {group.fields.find(field => field.label.toLowerCase().includes('name'))?.value || 'N/A'}
-                        </div>
+                    {/* Prominent Queue Number Display */}
+                    {group.queueNumber && (
+                      <div className="rounded-lg border border-primary-200 bg-white px-3 py-1.5">
+                        <p className="text-xs text-primary-700">队列号 / Queue</p>
+                        <p className="break-all text-xl font-bold tabular-nums">#{group.queueNumber}</p>
                       </div>
-                      {/* Prominent Queue Number Display */}
-                      <div className="flex flex-col items-center sm:items-end gap-1">
-                        <div className="text-white/80 text-xs font-medium">队列号 Queue #</div>
-                        <div className="bg-white/90 text-primary-600 px-4 py-2 rounded-lg font-bold text-xl sm:text-2xl min-w-[80px] text-center shadow-md">
-                          {group.queueNumber}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    )}
+                  </header>
 
                   {/* QR Code for this participant */}
-                  {!group.cancelled && group.qrCode && (
-                    <div className="p-4 flex justify-center">
-                      <div className="text-center mb-6 max-w-[250px]">
-                        <h6 className="text-lg font-semibold mb-3 text-center">二维码 QR Code</h6>
-                        <button
-                          type="button"
-                          className="mx-auto block"
-                          onClick={() => {
-                            const qr = group.qrCode;
-                            if (!qr) return;
-                            setQrPreview({
-                              qrCode: qr,
-                              queueNumber: group.queueNumber,
-                              participantLabel: `${toChineseOrdinal(index + 1)}参加者 / Participant ${index + 1}`,
-                            });
-                          }}
-                          aria-label="Enlarge QR code"
+                  {!group.cancelled && qrCode && (
+                    <div className="grid justify-items-center gap-3 p-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] sm:items-center sm:justify-items-start sm:p-5">
+                      <button
+                        type="button"
+                        className="aspect-square w-full max-w-[15rem] rounded-xl border border-primary-200 bg-white p-2 hover:border-primary-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
+                        onClick={openPreview}
+                        aria-label={`放大二维码 / Enlarge QR code — ${participantName || participantLabel}`}
+                        aria-haspopup="dialog"
+                      >
+                        <QRCodeDisplay
+                          qrCode={qrCode}
+                          isAttended={!!group.attendance}
+                          isNewlyMarked={newlyMarkedGroups.has(group.groupId)}
+                          queueNumber={group.queueNumber}
+                          mode="scan"
+                        />
+                      </button>
+                      <div className="flex w-full flex-wrap justify-center gap-2 sm:flex-col sm:items-start">
+                        <Button type="button" className="min-h-11 gap-2 bg-primary-700 hover:bg-primary-800"
+                          onClick={openPreview}
+                          aria-haspopup="dialog"
                         >
-                          <div className="bg-white rounded-xl border border-grey-200 shadow-sm p-2 w-[78vw] max-w-[320px] aspect-square mx-auto">
-                            <QRCodeDisplay 
-                              qrCode={group.qrCode} 
-                              isAttended={!!group.attendance}
-                              isNewlyMarked={newlyMarkedGroups.has(group.groupId)}
-                              queueNumber={group.queueNumber}
-                              mode="scan"
-                            />
-                          </div>
-                          <div className="mt-2 text-xs text-grey-500">
-                            点击放大 / Tap to enlarge
-                          </div>
-                        </button>
-                        {group.queueNumber && (
-                          <div className="mt-4 text-center">
-                            <p className="text-sm text-primary-600 font-medium mb-2">点名队列号 Attendance Queue Number</p>
-                            <div className="bg-primary-500 text-white px-6 py-3 rounded-xl inline-block shadow-lg">
-                              <p className="text-2xl font-bold">#{group.queueNumber}</p>
-                            </div>
-                            <p className="text-xs text-grey-500 mt-2">请在报到处出示此号码 Please show this number at registration</p>
-                          </div>
-                        )}
+                          <Maximize2 aria-hidden="true" className="h-4 w-4" />
+                          放大 / Enlarge
+                        </Button>
+                        <Button asChild variant="outline" className="min-h-11 gap-2 border-primary-200">
+                          <a href={qrCode} download={`qr-${group.queueNumber || 'code'}.png`}>
+                            <Download aria-hidden="true" className="h-4 w-4" />
+                            保存 / Save QR
+                          </a>
+                        </Button>
                       </div>
                     </div>
                   )}
 
                   {/* Registration Details Section */}
-                  <div className="p-4 space-y-4">
-                    {group.fields.filter(field => !isPostalCodeField(field)).map((field: CustomField) => (
-                      <div key={field.id} className="flex flex-col sm:flex-row sm:items-center gap-2">
-                        <span className="font-semibold text-grey-700 sm:w-1/3">{field.label}:</span>
-                        <div className="flex-1 flex items-center gap-2">
-                          {editingField?.queueNumber === group.queueNumber && editingField?.field === field.id ? (
-                            <div className="flex-1 flex items-center gap-2">
-                              <Input
-                                type="text"
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                className="flex-1"
-                              />
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => {
-                                  const queueNumber = group.queueNumber as string;
-                                  if (!queueNumber) {
-                                    console.error('Cannot save: missing queue number');
-                                    toast({
-                                        variant: "destructive",
-                                        title: "错误 / Error",
-                                        description: 'Cannot save: missing queue number',
-                                    });
-                                    return;
-                                  }
-                                  handleSave(queueNumber);
-                                }}
-                                className="h-9 w-9"
-                              >
-                                <Check className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={handleCancel}
-                                className="h-9 w-9"
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <>
-                              <span className="flex-1 flex items-center gap-1">
-                                {field.type === 'radio' 
-                                  ? (field.value === 'yes' ? '是 Yes' : '否 No')
-                                  : field.value || 'N/A'}
-                                {/* Only show edit button for editable fields */}
-                                {field.type !== 'radio' && (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => {
-                                      const queueNumber = group.queueNumber as string;
-                                      if (!queueNumber) {
-                                        console.error('Cannot edit: missing queue number');
-                                        toast({
-                                            variant: "destructive",
-                                            title: "错误 / Error",
-                                            description: 'Cannot edit: missing queue number',
-                                        });
-                                        return;
-                                      }
-                                      if (field.id) {
-                                        const value = typeof field.value === 'string' ? field.value : '';
-                                        handleEdit(queueNumber, field.id, value);
-                                      }
-                                    }}
-                                    className="text-green-600 hover:text-green-700 hover:bg-green-50 p-1 h-auto"
-                                  >
-                                    <Pencil className="h-3 w-3" />
-                                    <span className="text-xs ml-1">修改 Edit</span>
-                                  </Button>
-                                )}
-                              </span>
-                            </>
-                          )}
+                  <details className="group border-t border-primary-100">
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-primary-800 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary-700 sm:px-5 [&::-webkit-details-marker]:hidden">
+                      管理活动报名 / Manage event registration
+                      <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open:rotate-180" />
+                    </summary>
+                    <div className="space-y-4 border-t border-primary-100 p-4 sm:p-5">
+                      {group.fields.filter(field => !isPostalCodeField(field)).map((field: CustomField) => (
+                        <div key={field.id} className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <span className="font-semibold text-grey-700 sm:w-1/3">{field.label}:</span>
+                          <div className="flex-1 flex items-center gap-2">
+                            {editingField?.queueNumber === group.queueNumber && editingField?.field === field.id ? (
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
+                                <Input
+                                  type="text"
+                                  aria-label={field.label}
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  className="min-w-0 flex-1"
+                                />
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label="保存修改 / Save changes"
+                                  onClick={() => {
+                                    const queueNumber = group.queueNumber as string;
+                                    if (!queueNumber) {
+                                      console.error('Cannot save: missing queue number');
+                                      toast({
+                                          variant: "destructive",
+                                          title: "错误 / Error",
+                                          description: 'Cannot save: missing queue number',
+                                      });
+                                      return;
+                                    }
+                                    handleSave(queueNumber);
+                                  }}
+                                  className="h-9 w-9"
+                                >
+                                  <Check className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label="取消修改 / Cancel changes"
+                                  onClick={handleCancel}
+                                  className="h-9 w-9"
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1 break-all">
+                                  {field.type === 'radio'
+                                    ? (field.value === 'yes' ? '是 Yes' : '否 No')
+                                    : field.value || 'N/A'}
+                                  {/* Only show edit button for editable fields */}
+                                  {field.type !== 'radio' && (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        const queueNumber = group.queueNumber as string;
+                                        if (!queueNumber) {
+                                          console.error('Cannot edit: missing queue number');
+                                          toast({
+                                              variant: "destructive",
+                                              title: "错误 / Error",
+                                              description: 'Cannot edit: missing queue number',
+                                          });
+                                          return;
+                                        }
+                                        if (field.id) {
+                                          const value = typeof field.value === 'string' ? field.value : '';
+                                          handleEdit(queueNumber, field.id, value);
+                                        }
+                                      }}
+                                      className="text-green-600 hover:text-green-700 hover:bg-green-50 p-1 h-auto"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                      <span className="text-xs ml-1">修改 Edit</span>
+                                    </Button>
+                                  )}
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                    
-                    {!group.cancelled && !group.attendance && (
-                      <CancelButton
-                        groupId={group.groupId}
-                        onCancel={(groupId) => handleCancellation(groupId, group.queueNumber)}
-                        participantInfo={`${toChineseOrdinal(index + 1)}参加者 (${group.fields.find(field => field.label.toLowerCase().includes('name'))?.value || 'Unknown'})`}
-                        queueNumber={group.queueNumber}
-                      />
-                    )}
-                    
-                    {group.cancelled && (
-                      <UncancelButton
-                        groupId={group.groupId}
-                        onUncancel={(groupId, queueNumber) => handleUncancellation(groupId, queueNumber)}
-                        participantInfo={`${toChineseOrdinal(index + 1)}参加者 (${group.fields.find(field => field.label.toLowerCase().includes('name'))?.value || 'Unknown'})`}
-                        queueNumber={group.queueNumber}
-                      />
-                    )}
-                  </div>
-                </div>
+                      ))}
+
+                      {!group.cancelled && !group.attendance && (
+                        <CancelButton
+                          groupId={group.groupId}
+                          onCancel={(groupId) => handleCancellation(groupId, group.queueNumber)}
+                          participantInfo={`${toChineseOrdinal(index + 1)}参加者 (${group.fields.find(field => field.label.toLowerCase().includes('name'))?.value || 'Unknown'})`}
+                          queueNumber={group.queueNumber}
+                        />
+                      )}
+
+                      {group.cancelled && (
+                        <UncancelButton
+                          groupId={group.groupId}
+                          onUncancel={(groupId, queueNumber) => handleUncancellation(groupId, queueNumber)}
+                          participantInfo={`${toChineseOrdinal(index + 1)}参加者 (${group.fields.find(field => field.label.toLowerCase().includes('name'))?.value || 'Unknown'})`}
+                          queueNumber={group.queueNumber}
+                        />
+                      )}
+                    </div>
+                  </details>
+                </article>
               );
             })}
           </div>
-        </div>
+        </section>
+
+        <aside className="min-w-0 space-y-4">
+          {refugeEnabled && (
+            <section id="refuge-registration" aria-labelledby="refuge-heading" className="scroll-mt-24 rounded-2xl border border-primary-200 bg-primary-50 p-5">
+              <h2 id="refuge-heading" className="flex items-center gap-2 font-bold">
+                <Flower2 aria-hidden="true" className="h-5 w-5 shrink-0 text-primary-700" />
+                皈依报名 / Refuge registration
+              </h2>
+              <p className="my-3 text-sm leading-relaxed text-primary-700">
+                提交新报名或修改此活动的皈依资料。<br />
+                Register for refuge or edit a response for this event.
+              </p>
+              <Button asChild className="h-auto min-h-11 w-full justify-between gap-2 whitespace-normal bg-primary-700 text-left hover:bg-primary-800">
+                <Link href={{ pathname: '/refuge-registration', query: { eventId } }}>
+                  打开表格 / Open form
+                  <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                </Link>
+              </Button>
+            </section>
+          )}
+
+          <section aria-labelledby="lookup-heading" className="rounded-2xl border border-primary-200 bg-white p-5">
+            <h2 id="lookup-heading" className="font-bold">找回此页面 / Find this page again</h2>
+            <p className="my-3 text-sm leading-relaxed text-primary-700">
+              在活动查询中输入报名电话号码，再选择此活动。<br />
+              Enter your registration phone number in Event Lookup, then select this event.
+            </p>
+            <Link href="/event-lookup" className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-800 underline underline-offset-4">
+              活动查询 / Event Lookup <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </Link>
+          </section>
+        </aside>
       </div>
 
-      <div className="mt-6 sm:mt-8 bg-green-50 border-l-4 border-green-400 p-2 sm:p-3 md:p-4 rounded-r-lg sm:rounded-r-xl">
-        <h4 className="text-base sm:text-lg font-bold mb-2 text-green-700">重要信息 Important Information</h4>
-        <div 
-          className="whitespace-pre-wrap text-green-800 break-words text-sm sm:text-base"
-          dangerouslySetInnerHTML={{ 
-            __html: convertLinksInText(eventDefaultValues.registrationSuccessMessage) 
-          }}
+      <section aria-labelledby="information-heading" className="mt-6 rounded-2xl border border-primary-200 bg-primary-50 p-5 sm:p-6">
+        <h2 id="information-heading" className="mb-2 text-lg font-bold">重要信息 / Important information</h2>
+        <div
+          className="break-words whitespace-pre-wrap text-sm leading-relaxed text-primary-800"
+          dangerouslySetInnerHTML={{ __html: convertLinksInText(eventDefaultValues.registrationSuccessMessage) }}
         />
-      </div>
-
-      <div className="mt-6 sm:mt-8 bg-blue-50/50 p-6 rounded-[20px]">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="text-blue-600">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
-              <path fillRule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm8.706-1.442c1.146-.573 2.437.463 2.126 1.706l-.709 2.836.042-.02a.75.75 0 01.67 1.34l-.04.022c-1.147.573-2.438-.463-2.127-1.706l.71-2.836-.042.02a.75.75 0 11-.671-1.34l.041-.022zM12 9a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd" />
-            </svg>
-          </div>
-          <h4 className="text-xl font-semibold text-blue-900">如何在活动当天找回此页面 How to Find This Page on Event Day</h4>
-        </div>
-        
-        <p className="text-blue-900 mb-6">请按照以下步骤操作 Please follow these steps:</p>
-
-        <div className="space-y-4">
-          <div className="bg-white rounded-xl p-4 flex items-start gap-4">
-            <div className="bg-blue-100 rounded-xl w-12 h-12 flex items-center justify-center text-2xl font-bold text-blue-600">1</div>
-            <div className="space-y-1">
-              <div className="text-blue-900 font-medium">点击顶部&quot;目录&quot;按钮</div>
-              <div className="text-blue-600">Click on the &quot;目录&quot; menu button at the top</div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 flex items-start gap-4">
-            <div className="bg-blue-100 rounded-xl w-12 h-12 flex items-center justify-center text-2xl font-bold text-blue-600">2</div>
-            <div className="space-y-1">
-              <div className="text-blue-900 font-medium">在目录中选择&quot;活动查询 Event Lookup&quot;</div>
-              <div className="text-blue-600">Select &quot;活动查询 Event Lookup&quot; from the menu</div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 flex items-start gap-4">
-            <div className="bg-blue-100 rounded-xl w-12 h-12 flex items-center justify-center text-2xl font-bold text-blue-600">3</div>
-            <div className="space-y-1">
-              <div className="text-blue-900 font-medium">输入您的电话号码并查询</div>
-              <div className="text-blue-600">Enter your phone number and search</div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 flex items-start gap-4">
-            <div className="bg-blue-100 rounded-xl w-12 h-12 flex items-center justify-center text-2xl font-bold text-blue-600">4</div>
-            <div className="space-y-1">
-              <div className="text-blue-900 font-medium">点击活动照片查看详情</div>
-              <div className="text-blue-600">Click on the event photo to view details</div>
-            </div>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 };

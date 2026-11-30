@@ -77,6 +77,7 @@ export function RefugeRegistrationForm({
   autoFocusEnglishName = false,
   onSubmitted,
   registrationId,
+  eventId,
   onRegisterAnother,
 }: {
   variant?: 'page' | 'dialog'
@@ -84,6 +85,7 @@ export function RefugeRegistrationForm({
   autoFocusEnglishName?: boolean
   onSubmitted?: () => void
   registrationId?: string
+  eventId?: string
   onRegisterAnother?: () => void
 }) {
   const { toast } = useToast()
@@ -207,7 +209,7 @@ export function RefugeRegistrationForm({
       const response = await fetch('/api/refuge-registration', {
         method: registrationId ? 'PATCH' : 'POST',
         headers,
-        body: JSON.stringify({ ...data, registrationId }),
+        body: JSON.stringify({ ...data, registrationId, eventId }),
       })
 
       if (!response.ok) {

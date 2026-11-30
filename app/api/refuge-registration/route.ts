@@ -5,6 +5,7 @@ import { auth } from '@clerk/nextjs';
 import { createHash } from 'node:crypto';
 import { refugeFormSchema, refugeFieldOrder } from '@/lib/forms/refugeForm';
 
+const objectIdPattern = /^[a-f0-9]{24}$/i;
 const responseFields = ['createdAt', ...refugeFieldOrder].join(' ');
 
 function getBrowserKeyHash(request: NextRequest) {
@@ -22,8 +23,12 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Missing browser key' }, { status: 401 });
       }
 
+      const eventId = request.nextUrl.searchParams.get('eventId');
+      if (eventId !== null && !objectIdPattern.test(eventId)) {
+        return NextResponse.json({ error: 'Invalid event ID' }, { status: 400 });
+      }
       await connectToDatabase();
-      const registrations = await RefugeRegistration.find({ browserKeyHash })
+      const registrations = await RefugeRegistration.find({ browserKeyHash, ...(eventId ? { eventId } : {}) })
         .select(responseFields)
         .sort({ createdAt: -1 })
         .lean();
@@ -71,8 +76,13 @@ export async function POST(request: NextRequest) {
       dob,
       gender,
       contactNumber,
-      address
+      address,
+      eventId
     } = body;
+
+    if (eventId !== undefined && (typeof eventId !== 'string' || !objectIdPattern.test(eventId))) {
+      return NextResponse.json({ error: 'Invalid event ID' }, { status: 400 });
+    }
 
     // Validate required fields
     if (!chineseName || !englishName || !age || !dob || !gender || !contactNumber || !address) {
@@ -91,6 +101,7 @@ export async function POST(request: NextRequest) {
       gender,
       contactNumber,
       address,
+      eventId,
       browserKeyHash: getBrowserKeyHash(request) ?? undefined,
       createdAt: new Date()
     });
@@ -124,8 +135,12 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     const registrationId = body?.registrationId;
+    const eventId = body?.eventId;
+    if (eventId !== undefined && (typeof eventId !== 'string' || !objectIdPattern.test(eventId))) {
+      return NextResponse.json({ error: 'Invalid event ID' }, { status: 400 });
+    }
     const fields = refugeFormSchema.safeParse(body);
-    if (typeof registrationId !== 'string' || !/^[a-f0-9]{24}$/.test(registrationId) || !fields.success) {
+    if (typeof registrationId !== 'string' || !objectIdPattern.test(registrationId) || !fields.success) {
       return NextResponse.json({ error: '资料无效 / Invalid registration details' }, { status: 400 });
     }
     if (!['male', 'female'].includes(fields.data.gender)) {
@@ -134,7 +149,7 @@ export async function PATCH(request: NextRequest) {
 
     await connectToDatabase();
     const registration = await RefugeRegistration.findOneAndUpdate(
-      { _id: registrationId, browserKeyHash },
+      { _id: registrationId, browserKeyHash, ...(eventId ? { eventId } : {}) },
       { $set: fields.data },
       { runValidators: true }
     ).select('_id').lean();
