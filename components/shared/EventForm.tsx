@@ -504,7 +504,7 @@ const EventForm = ({ userId, type, event, eventId }: EventFormProps) => {
                               包括皈依问题（可选）/ Include refuge question (optional)
                             </FormLabel>
                             <FormDescription>
-                              默认不显示。仅当勾选时，报名表单才会出现“请问您要皈依吗？”；若选择“是”，完成报名后系统将引导填写皈依报名表单。 / Off by default. Only when checked will the registration form show &quot;Would you like to take refuge?&quot; Choosing &quot;Yes&quot; will guide users to the refuge registration form after submission.
+                              默认不显示。勾选后，活动报名表将显示皈依问题，参加者可从报到二维码页面打开皈依报名表。 / Off by default. When enabled, the event form asks about refuge and attendees can open the refuge form from their check-in QR page.
                             </FormDescription>
                           </div>
                         </FormItem>

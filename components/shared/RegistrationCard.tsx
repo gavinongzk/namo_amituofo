@@ -156,15 +156,15 @@ const RegistrationCard = ({ event, registrations }: Props) => {
         <CardFooter className="p-0 mt-4">
           <Link 
             href={`/reg/${primaryOrderId}`} 
-            className="text-sm text-primary hover:underline flex items-center gap-1 group/link"
+            className="group/link inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-700 px-3 text-sm font-semibold text-white hover:bg-primary-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
           >
-            查看报名记录 View Registration Details
+            打开报到二维码 / Open check-in QR
             <Image 
               src="/assets/icons/arrow.svg" 
               alt="" 
               width={10} 
               height={10} 
-              className="transition-transform group-hover/link:translate-x-1"
+              className="brightness-0 invert transition-transform group-hover/link:translate-x-1"
             />
           </Link>
         </CardFooter>

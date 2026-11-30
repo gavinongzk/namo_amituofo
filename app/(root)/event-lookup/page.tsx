@@ -216,11 +216,11 @@ const EventLookupPage = () => {
             <motion.div 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-white p-8 rounded-xl shadow-lg border border-grey-100"
+                className="rounded-xl border border-primary-200 bg-white p-4 sm:p-8"
             >
-                <h2 className="text-3xl font-bold mb-4 text-center text-primary-500">
+                <h1 className="mb-4 text-center text-2xl font-bold text-primary-900 sm:text-3xl">
                     活动查询 Event Lookup
-                </h2>
+                </h1>
                 <p className="text-grey-600 mb-8 text-center max-w-2xl mx-auto">
                     输入您报名时使用的电话号码，查找您的活动详情和排队号码。
                     <br />
@@ -235,9 +235,13 @@ const EventLookupPage = () => {
                     }}
                     className="flex flex-col gap-4 max-w-md mx-auto"
                 >
-                    <div className="relative">
+                    <div className="space-y-2">
+                        <label htmlFor="lookup-phone" className="block font-semibold text-primary-900">
+                            报名电话号码 / Registration phone number
+                        </label>
                         {useManualInput ? (
                             <Input
+                                id="lookup-phone"
                                 type="tel"
                                 placeholder="输入电话号码 Enter phone number"
                                 value={phoneNumber}
@@ -246,6 +250,8 @@ const EventLookupPage = () => {
                             />
                         ) : (
                             <PhoneInput
+                                id="lookup-phone"
+                                countrySelectProps={{ 'aria-label': '国家或地区 / Country or region' }}
                                 key={initialSearchComplete ? "editable" : "initial"}
                                 placeholder="输入电话号码 Enter phone number"
                                 value={phoneNumber}
@@ -254,7 +260,7 @@ const EventLookupPage = () => {
                                 countries={["SG", "MY"]}
                                 international
                                 countryCallingCodeEditable={false}
-                                className="p-regular-16 border-2 border-grey-300 rounded-md h-12 transition-all duration-200 focus-within:ring-2 focus-within:ring-primary-500"
+                                className="h-12 rounded-md border border-primary-200 px-3 focus-within:ring-2 focus-within:ring-primary-700 [&_.PhoneInputCountry]:mr-3 [&_.PhoneInputCountry]:border-r [&_.PhoneInputCountry]:border-primary-200 [&_.PhoneInputCountry]:pr-3 [&_.PhoneInputCountrySelectArrow]:ml-2 [&_.PhoneInputCountrySelectArrow]:opacity-100 [&_.PhoneInputInput]:min-w-0"
                             />
                         )}
                     </div>
@@ -336,22 +342,7 @@ const EventLookupPage = () => {
                         totalPages={1}
                     />
                 </motion.div>
-            ) : (
-                <motion.div 
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="flex-center wrapper min-h-[200px] w-full flex-col gap-3 rounded-xl bg-primary-50/50 py-28 text-center border border-primary-100"
-                >
-                    <h3 className="p-bold-20 md:h5-bold text-primary-500">
-                        报名资料将显示在这里 Registrations will appear here
-                    </h3>
-                    <p className="p-regular-14 text-grey-600">
-                        使用上方的表单搜索您的报名资料和排队号码。
-                        <br />
-                        Use the form above to search for your registrations and queue numbers.
-                    </p>
-                </motion.div>
-            )}
+            ) : null}
 
         </div>
     );

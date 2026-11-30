@@ -272,7 +272,7 @@ export function RefugeRegistrationForm({
           </Button>
         </Card>
       ) : (
-        <Card className={variant === 'dialog' ? 'p-4 sm:p-6 shadow-none border-0' : 'p-8 shadow-xl border-0 bg-white/95 backdrop-blur-sm'}>
+        <Card className={variant === 'dialog' ? 'p-4 sm:p-6 shadow-none border-0' : 'rounded-xl border border-primary-200 bg-white p-4 sm:p-8'}>
           {isCountryLoading && (
             <div className="mb-4 flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
@@ -280,12 +280,11 @@ export function RefugeRegistrationForm({
             </div>
           )}
           {variant === 'page' && (
-            <div className="text-center mb-8">
-              <div className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-br from-orange-500 to-amber-500 rounded-full mb-4">
-                <span className="text-white text-xl">📝</span>
-              </div>
-              <h2 className="text-2xl font-bold text-orange-800 mb-2">三宝皈依报名表格 / Refuge Registration Form</h2>
-              <p className="text-grey-600 text-sm">* Indicates required question</p>
+            <div className="mb-6">
+              <h2 className="mb-1 text-xl font-bold text-primary-900">
+                {registrationId ? '修改皈依报名 / Edit refuge response' : '新皈依报名 / New refuge registration'}
+              </h2>
+              <p className="text-sm text-grey-700">* 必填 / Required</p>
             </div>
           )}
 

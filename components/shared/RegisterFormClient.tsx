@@ -29,9 +29,7 @@ import { clearAllClientCache, isClientSideError, getErrorMessage } from '@/lib/u
 import QrCodeWithLogo from '@/components/shared/QrCodeWithLogo';
 import { createRegistrationFormSchema } from '@/lib/validator';
 
-const getQuestionNumber = (personIndex: number, fieldIndex: number) => {
-  return `${personIndex + 1}.${fieldIndex + 1}`;
-};
+
 
 const isValidName = isValidPersonName;
 const sanitizeName = sanitizePersonName;
@@ -803,6 +801,10 @@ const RegisterFormBody = ({
             返回活动详情 / Back to event details
           </Link>
         </div>
+        <header className="rounded-xl border border-primary-200 bg-primary-50 p-4 sm:p-5">
+          <h1 className="text-xl font-bold text-primary-900 sm:text-2xl">活动报名 / Event registration</h1>
+          <p className="mt-1 break-words text-primary-800">{event.title}</p>
+        </header>
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
               {isCountryLoading && (
@@ -854,27 +856,28 @@ const RegisterFormBody = ({
                       </div>
 
                       <div className="p-4 sm:p-6 space-y-6 sm:space-y-8">
-                        {customFields.map((customField: CustomField, fieldIndex) => (
+                        {customFields.map((customField: CustomField) => (
                           <FormField
                             key={customField.id}
                             control={form.control}
                             name={`groups.${personIndex}.${customField.id}`}
                             render={({ field: formField }) => (
-                                                          <FormItem className="space-y-3 sm:space-y-4 p-2 sm:p-4 rounded-lg border border-grey-100 bg-grey-50/30 hover:bg-grey-50/50 transition-colors">
-                              <FormLabel className="flex items-start gap-2 sm:gap-3 text-grey-800 font-medium">
-                                <span className="flex items-center gap-1.5 sm:gap-2">
-                                  <span className="inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 text-xs font-semibold text-white bg-primary-500 rounded-full">
-                                    {getQuestionNumber(personIndex, fieldIndex)}
-                                  </span>
-                                  <span className="text-sm sm:text-base">{customField.label}</span>
-                                </span>
-                              </FormLabel>
-                                
+                              <FormItem className="space-y-2">
+                                <FormLabel
+                                  htmlFor={customField.type === 'radio' ? undefined : `participant-${personIndex}-${customField.id}`}
+                                  id={`participant-label-${personIndex}-${customField.id}`}
+                                  className="block text-sm font-semibold text-grey-800 sm:text-base"
+                                >
+                                  {customField.type === 'radio' && fieldLooksLikeRefugeQuestion(customField)
+                                    ? '请问您要皈依吗？ / Would you like to take refuge?'
+                                    : customField.label}
+                                </FormLabel>
                                 <FormControl>
-                                  <div className="pl-4 sm:pl-8 space-y-2 sm:space-y-3">
+                                  <div className="space-y-2">
                                     {customField.type === 'boolean' ? (
                                       <div className="flex items-center gap-2 sm:gap-3 p-2 sm:p-3 bg-white rounded-md border border-grey-200 hover:border-primary-300 transition-colors">
                                         <Checkbox
+                                          id={`participant-${personIndex}-${customField.id}`}
                                           checked={formField.value as boolean}
                                           onCheckedChange={formField.onChange}
                                           className="h-4 w-4 sm:h-5 sm:w-5 rounded-md data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500"
@@ -882,14 +885,11 @@ const RegisterFormBody = ({
                                         <span className="text-xs sm:text-sm text-grey-600">已了解 / Understood</span>
                                       </div>
                                     ) : customField.type === 'phone' ? (
-                                      <div className="space-y-2 sm:space-y-3 p-2 sm:p-4 bg-white rounded-md border border-grey-200">
-                                        <div className="hidden sm:flex items-center gap-2 mb-2">
-                                          <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                                          <span className="text-sm font-medium text-grey-700">Phone Number</span>
-                                        </div>
+                                      <div className="space-y-2">
                                         {phoneOverrides[personIndex] ? (
                                           <div className="space-y-2">
                                             <Input
+                                              id={`participant-${personIndex}-${customField.id}`}
                                               {...formField}
                                               value={String(formField.value)}
                                               type="tel"
@@ -917,6 +917,7 @@ const RegisterFormBody = ({
                                           <div className="space-y-2">
                                             <div className="phone-input-container w-full">
                                               <PhoneInput
+                                                id={`participant-${personIndex}-${customField.id}`}
                                                 value={formField.value as string}
                                                 onChange={(value) => formField.onChange(value || '')}
                                                 defaultCountry={getDefaultCountry(userCountry)}
@@ -948,16 +949,20 @@ const RegisterFormBody = ({
                                         )}
                                       </div>
                                     ) : customField.type === 'radio' ? (
-                                      <div className="p-2 sm:p-4 bg-white rounded-md border border-grey-200">
-                                        <div className="hidden sm:flex items-center gap-2 mb-3">
-                                          <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-                                          <span className="text-sm font-medium text-grey-700">请选择一个选项 / Please select one option</span>
-                                        </div>
-                                        <div className="flex flex-col gap-2 sm:gap-3">
+                                      <div role="group" aria-labelledby={`participant-label-${personIndex}-${customField.id}`} className="space-y-2">
+                                        {fieldLooksLikeRefugeQuestion(customField) && (
+                                          <p className="text-sm text-grey-700">
+                                            完成活动报名后，不论选择是或否，都可在报到二维码页面打开皈依报名表。
+                                            <br />
+                                            After registering for the event, you can open the refuge form from your check-in QR page, whichever answer you choose.
+                                          </p>
+                                        )}
+                                        <div className="space-y-2">
                                           {customField.options && customField.options.map((option) => (
                                             <label key={option.value} className="flex items-center gap-2 sm:gap-3 p-2 sm:p-3 border border-grey-200 rounded-lg cursor-pointer hover:bg-grey-50 hover:border-primary-300 transition-colors">
                                               <input
                                                 type="radio"
+                                                name={formField.name}
                                                 value={option.value}
                                                 checked={formField.value === option.value}
                                                 onChange={() => formField.onChange(option.value)}
@@ -969,12 +974,9 @@ const RegisterFormBody = ({
                                         </div>
                                       </div>
                                     ) : customField.type === 'postal' ? (
-                                      <div className="space-y-2 sm:space-y-3 p-2 sm:p-4 bg-white rounded-md border border-grey-200">
-                                        <div className="flex items-center gap-2 mb-1 sm:mb-2">
-                                          <div className="w-2 h-2 bg-blue-500 rounded-full sm:block hidden"></div>
-                                          <span className="text-xs sm:text-sm font-medium text-grey-700">Postal Code</span>
-                                        </div>
+                                      <div className="space-y-2">
                                         <Input 
+                                          id={`participant-${personIndex}-${customField.id}`}
                                           {...formField}
                                           type="tel"
                                           className="w-full h-10 sm:h-12 text-base sm:text-lg border-2 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 rounded-lg"
@@ -1052,16 +1054,13 @@ const RegisterFormBody = ({
                                           </div>
                                         )}
                                       </div>
-                                                                      ) : (
-                                    <div className="p-2 sm:p-4 bg-white rounded-md border border-grey-200">
-                                      <div className="hidden sm:flex items-center gap-2 mb-3">
-                                        <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-                                        <span className="text-sm font-medium text-grey-700">Text Input</span>
-                                      </div>
-                                      <Input 
-                                        {...formField}
-                                        className="w-full h-10 sm:h-12 text-base sm:text-lg border-2 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 rounded-lg"
-                                        value={String(formField.value)}
+                                    ) : (
+                                      <div className="space-y-2">
+                                        <Input
+                                          id={`participant-${personIndex}-${customField.id}`}
+                                          {...formField}
+                                          className="w-full h-10 sm:h-12 text-base sm:text-lg border-2 focus:border-primary-500 focus:ring-2 focus:ring-primary-100 rounded-lg"
+                                          value={String(formField.value)}
                                           placeholder="请输入姓名 Please enter your name"
                                           onChange={(e) => {
                                             const sanitized = sanitizeName(e.target.value);
@@ -1072,7 +1071,7 @@ const RegisterFormBody = ({
                                     )}
                                   </div>
                                 </FormControl>
-                                <FormMessage className="pl-4 sm:pl-8 text-xs sm:text-sm font-medium bg-red-50 text-red-700 p-1.5 sm:p-2 rounded-md border border-red-200" />
+                                <FormMessage className="text-xs sm:text-sm font-medium bg-red-50 text-red-700 p-1.5 sm:p-2 rounded-md border border-red-200" />
                               </FormItem>
                             )}
                           />
@@ -1102,7 +1101,7 @@ const RegisterFormBody = ({
                   ))}
 
                                   <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 pt-4 sm:pt-6">
-                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg sm:rounded-xl border border-blue-200 p-3 sm:p-6">
+                  <div className="rounded-xl border border-primary-200 bg-primary-50 p-3 sm:p-6">
                     <p className="text-sm text-grey-700 mb-3 sm:mb-4">
                       可为同行家人或朋友添加多位参加者（视剩余名额而定）。/ Add more participants for
                       family or friends, subject to remaining seats.
@@ -1114,7 +1113,7 @@ const RegisterFormBody = ({
                       className="w-full bg-white hover:bg-blue-50 text-blue-700 border-2 border-blue-300 hover:border-blue-400 gap-2 sm:gap-3 text-sm md:text-base font-semibold h-10 sm:h-12 md:h-14 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
                     >
                       <PlusIcon className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
-                      添加参加者 Add Participant
+                      添加参加者 / Add participant
                     </Button>
                   </div>
                 </div>
@@ -1122,14 +1121,14 @@ const RegisterFormBody = ({
               )}
 
               {!isFullyBooked && (
-                <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg sm:rounded-xl border border-green-200 p-4 sm:p-6 mt-6 sm:mt-8">
+                <div className="rounded-xl border border-primary-200 bg-white p-4 sm:p-6 mt-6 sm:mt-8">
                     <p className="text-sm text-grey-700 mb-3 sm:mb-4">
                       请确认所填信息无误后再提交。/ Please confirm your details before submitting.
                     </p>
                     <Button 
                       type="submit" 
                       disabled={isSubmitting} 
-                      className="w-full h-12 sm:h-14 text-base sm:text-lg font-semibold bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:from-grey-400 disabled:to-grey-400"
+                      className="w-full h-12 sm:h-14 text-base sm:text-lg font-semibold bg-primary-700 text-white hover:bg-primary-800 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isSubmitting ? (
                         <>
@@ -1137,7 +1136,7 @@ const RegisterFormBody = ({
                           处理中... / Processing...
                         </>
                       ) : (
-                        '提交 / Submit'
+                        '提交报名 / Submit registration'
                       )}
                     </Button>
                   </div>
