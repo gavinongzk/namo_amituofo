@@ -1,3 +1,4 @@
+import StaffTableRegion from '@/components/shared/StaffTableRegion'
 import React from 'react'
 import Search from '@/components/shared/Search'
 import { getOrdersByEvent } from '@/lib/actions/order.actions'
@@ -73,7 +74,7 @@ const Orders = async ({ searchParams }: SearchParamProps) => {
         <Search placeholder="Search by name..." />
       </section>
 
-      <section className="wrapper overflow-x-auto content-margin my-8">
+      <section className="wrapper min-w-0 content-margin my-8">
         {!eventId ? (
           <div className="bg-white shadow-md rounded-lg p-6 mb-8 text-center">
             <p className="text-xl font-semibold">Please select an event to view registrations</p>
@@ -93,7 +94,7 @@ const Orders = async ({ searchParams }: SearchParamProps) => {
               />
             </div>
 
-            <div className="overflow-x-auto">
+            <StaffTableRegion label="活动报名 / Event registrations">
               <table className="min-w-full bg-white border border-grey-300">
                 <thead>
                   <tr className="bg-grey-100">
@@ -141,7 +142,7 @@ const Orders = async ({ searchParams }: SearchParamProps) => {
                   )}
                 </tbody>
               </table>
-            </div>
+            </StaffTableRegion>
           </>
         )}
       </section>

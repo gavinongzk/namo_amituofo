@@ -1,7 +1,7 @@
 import React from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Loader2, QrCode, RefreshCw, Download, FileSpreadsheet, ChevronDown, Zap } from 'lucide-react';
+import { Loader2, QrCode, RefreshCw, Download, FileSpreadsheet, ChevronDown, Zap, Search } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,25 +44,37 @@ const AttendanceHeaderImproved: React.FC<AttendanceHeaderImprovedProps> = ({
 
   return (
     <div className="bg-white p-6 rounded-lg shadow-sm border mb-6">
+      <div className="mb-5 flex flex-wrap gap-2">
+        <Button type="button" onClick={onToggleScanner} aria-expanded={showScanner} className="min-h-11 gap-2 bg-primary-700 hover:bg-primary-800">
+          <QrCode aria-hidden="true" className="h-4 w-4" />
+          {showScanner ? '关闭扫描 / Close scanner' : '扫描二维码 / Scan QR'}
+        </Button>
+        <Button type="button" variant="outline" className="min-h-11 gap-2"
+          onClick={() => document.getElementById('attendance-search')?.focus()}>
+          <Search aria-hidden="true" className="h-4 w-4" />
+          查找参加者 / Find attendee
+        </Button>
+      </div>
       {/* Primary Action - Queue Number Input */}
       <div className="mb-6">
-        <label className="block text-sm font-medium text-grey-700 mb-3">
-          Quick Attendance / 快速出席
+        <label htmlFor="attendance-queue" className="block text-sm font-medium text-grey-700 mb-3">
+          排队号码 / Queue number
         </label>
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1 max-w-md">
             <Input
+              id="attendance-queue"
               placeholder="Enter Queue Number 输入排队号码"
               value={queueNumber}
               onChange={(e) => onQueueNumberChange(e.target.value)}
-              className="text-lg p-4 h-14 border-2 border-blue-200 focus:border-blue-500"
+              className="min-h-11 border-primary-200"
               onKeyDown={(e) => e.key === 'Enter' && onQueueNumberSubmit()}
             />
           </div>
           <Button 
             onClick={onQueueNumberSubmit} 
-            className="bg-blue-600 hover:bg-blue-700 text-white text-lg px-8 h-14 font-semibold shadow-lg hover:shadow-xl transition-all duration-200"
-            size="lg"
+            className="min-h-11 border-primary-200 font-semibold"
+            variant="outline"
           >
             Mark Attendance 标记出席
           </Button>
@@ -71,7 +83,7 @@ const AttendanceHeaderImproved: React.FC<AttendanceHeaderImprovedProps> = ({
         {/* Message display with better styling */}
         {message && (
           <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-md">
-            <p className="text-sm text-blue-700">{message}</p>
+            <p role="status" className="text-sm text-blue-700">{message}</p>
           </div>
         )}
       </div>
@@ -81,15 +93,6 @@ const AttendanceHeaderImproved: React.FC<AttendanceHeaderImprovedProps> = ({
         
         {/* Left: Core Actions */}
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            onClick={onToggleScanner}
-            variant={showScanner ? "default" : "outline"}
-            className={`${showScanner ? 'bg-green-600 hover:bg-green-700' : 'hover:bg-green-50 hover:border-green-300'} transition-all duration-200`}
-          >
-            <QrCode className="h-4 w-4 mr-2" />
-            {showScanner ? 'Hide QR' : 'QR Scan'}
-          </Button>
-          
           <Button
             onClick={onRefresh}
             variant="outline"

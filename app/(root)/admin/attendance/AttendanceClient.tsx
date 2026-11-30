@@ -3,7 +3,8 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useUser } from "@clerk/nextjs";
-import { Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { ClipboardList, Loader2 } from 'lucide-react';
 import Modal from '@/components/ui/modal';
 import AttendanceDetailsCard from '@/components/shared/AttendanceDetails';
 import FloatingNavigation from '@/components/shared/FloatingNavigation';
@@ -190,7 +191,8 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
         `Attendance ${attended ? 'marked' : 'unmarked'} successfully\n出席情况${attended ? '已标记' : '已取消标记'}`,
         'success'
       );
-      setMessage(`Attendance ${attended ? 'marked' : 'unmarked'} for ${registrationId}, group ${groupId}`);
+      setMessage(attended ? '已标记出席 / Attendance marked' : '已取消出席 / Attendance unmarked');
+      return true;
     } catch (error) {
       console.error('Error updating attendance:', error);
       if (error instanceof Error && error.message.includes('CANCELLED_REGISTRATION')) {
@@ -202,6 +204,7 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
       } else {
         showModalWithMessage('Error / 错误', 'Failed to update attendance. 更新出席情况失败。', 'error');
       }
+      return false;
     }
   }, [markAttendance, showModalWithMessage]);
 
@@ -300,9 +303,11 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
         const name = nameField ? nameField.value : 'Unknown';
 
         if (!group.attendance) {
-          new Audio('/assets/sounds/success-beep.mp3').play().catch(e => console.error('Error playing audio:', e));
-          await handleMarkAttendance(registration.id, group.groupId, true);
-          setRecentScans(prev => [{ queueNumber, name }, ...prev.slice(0, 4)]);
+          const marked = await handleMarkAttendance(registration.id, group.groupId, true);
+          if (marked) {
+            new Audio('/assets/sounds/success-beep.mp3').play().catch(e => console.error('Error playing audio:', e));
+            setRecentScans(prev => [{ queueNumber, name }, ...prev.slice(0, 4)]);
+          }
         } else {
           showModalWithMessage(
             'Already Marked / 已标记',
@@ -453,17 +458,12 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
 
   return (
     <div className="wrapper my-8">
-      <AttendanceDetailsCard 
-        event={event}
-        totalRegistrations={stats.totalRegistrations}
-        attendedUsersCount={stats.attendedUsersCount}
-        cannotReciteAndWalkCount={stats.cannotReciteAndWalkCount}
-        cancelledUsersCount={stats.cancelledUsersCount}
-        isSuperAdmin={isSuperAdmin}
-        onUpdateMaxSeats={handleUpdateMaxSeats}
-      />
+      <Link href="/admin/select-event" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-800 underline underline-offset-4">
+        更换活动 / Change event
+      </Link>
+      <h1 className="mb-4 break-words text-2xl font-bold text-primary-900 sm:text-3xl">{event.title}</h1>
 
-      <div className="mt-8">
+      <div>
         <AttendanceHeaderImproved
           queueNumber={queueNumber}
           onQueueNumberChange={handleQueueNumberChange}
@@ -480,6 +480,12 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
           onToggleFastAttendanceMode={() => setFastAttendanceMode((prev) => !prev)}
         />
 
+        {recentScans[0] && (
+          <p role="status" className="mb-4 break-words rounded-xl border border-green-200 bg-green-50 p-3 text-sm font-semibold text-green-900">
+            上次成功扫描 / Last successful scan · {recentScans[0].name} · #{recentScans[0].queueNumber}
+          </p>
+        )}
+
         {showScanner && (
           <div className="bg-white p-3 sm:p-4 lg:p-6 rounded-lg shadow-sm border mb-4 sm:mb-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
@@ -488,8 +494,8 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
               </div>
               <div className="lg:col-span-1">
                 <h4 className="text-base sm:text-lg font-semibold mb-2 sm:mb-3 flex items-center gap-2">
-                  <span className="text-base sm:text-lg">📋</span>
-                  Recent Scans
+                  <ClipboardList aria-hidden="true" className="h-5 w-5" />
+                  最近扫描 / Recent scans
                 </h4>
                 <div className="space-y-1.5 sm:space-y-2 max-h-[200px] sm:max-h-none overflow-y-auto">
                   {recentScans.length > 0 ? (
@@ -508,6 +514,21 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
           </div>
         )}
 
+        <details className="mb-4 rounded-xl border border-primary-200 bg-primary-50 p-3">
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-primary-900">
+            活动信息与人数 / Event details and counts
+          </summary>
+          <AttendanceDetailsCard
+            event={event}
+            totalRegistrations={stats.totalRegistrations}
+            attendedUsersCount={stats.attendedUsersCount}
+            cannotReciteAndWalkCount={stats.cannotReciteAndWalkCount}
+            cancelledUsersCount={stats.cancelledUsersCount}
+            isSuperAdmin={isSuperAdmin}
+            onUpdateMaxSeats={handleUpdateMaxSeats}
+          />
+        </details>
+
         <AttendanceTableImproved
           data={tableData}
           searchText={searchText}
@@ -516,7 +537,9 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
           currentPage={currentPage}
           onPageSizeChange={setPageSize}
           onPageChange={setCurrentPage}
-          onAttendanceChange={handleMarkAttendance}
+          onAttendanceChange={async (...args) => {
+            await handleMarkAttendance(...args);
+          }}
           onCancelRegistration={handleCancelRegistration}
           onDeleteRegistration={isSuperAdmin ? handleDeleteRegistration : undefined}
           onRemarksUpdate={isSuperAdmin ? handleRemarksUpdate : undefined}
@@ -630,7 +653,7 @@ const AttendanceClient: React.FC<AttendanceClientProps> = ({ event }) => {
         <FloatingActionButton
           onQuickAttendance={() => {
             // Focus on queue number input for quick access
-            const input = document.querySelector('input[placeholder*="Queue Number"]') as HTMLInputElement;
+            const input = document.getElementById('attendance-queue');
             if (input) {
               input.focus();
               window.scrollTo({ top: 0, behavior: 'smooth' });

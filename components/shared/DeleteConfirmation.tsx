@@ -24,8 +24,9 @@ export const DeleteConfirmation = ({ eventId }: { eventId: string }) => {
 
   return (
     <AlertDialog>
-      <AlertDialogTrigger>
-        <Image src="/assets/icons/delete.svg" alt="edit" width={20} height={20} />
+      <AlertDialogTrigger className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700">
+        <Image src="/assets/icons/delete.svg" alt="" width={16} height={16} />
+        删除 / Delete
       </AlertDialogTrigger>
 
       <AlertDialogContent className="bg-white">

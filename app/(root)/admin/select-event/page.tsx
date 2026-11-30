@@ -1,30 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
-import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import { ArrowLeft, CalendarDays, ScanLine } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import { formatBilingualDateTime } from '@/lib/utils';
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Calendar, Loader2, MapPin, Users } from "lucide-react"
-import { isBefore, parseISO } from 'date-fns';
-import { EVENT_CONFIG } from '@/lib/config/event.config';
-import { Separator } from "@/components/ui/separator"
-import { getCategoryColor } from '@/lib/utils/colorUtils';
 
-type Event = {
+type AttendanceEvent = {
   _id: string;
   title: string;
   startDateTime: string;
   endDateTime: string;
   location: string;
-  category: {
-    name: string;
-    color?: string;
-  };
+  category?: { name: string };
   maxSeats: number;
   totalRegistrations: number;
   attendedUsers: number;
@@ -32,362 +21,135 @@ type Event = {
   isDraft?: boolean;
 };
 
-const SelectEventPage = () => {
-  const { user } = useUser();
-  const router = useRouter();
+function EventRows({ events }: { events: AttendanceEvent[] }) {
+  return (
+    <ul className="divide-y divide-primary-100 overflow-hidden rounded-xl border border-primary-200 bg-white">
+      {events.map(event => {
+        const start = formatBilingualDateTime(new Date(event.startDateTime)).combined;
+        const end = formatBilingualDateTime(new Date(event.endDateTime)).combined;
+        return (
+          <li key={event._id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="min-w-0 flex-1 basis-60 space-y-1 break-words">
+              <h3 className="font-bold text-primary-900">{event.title}</h3>
+              <p className="text-sm text-primary-700">
+                {start.dateOnly} · {start.timeOnly} – {end.timeOnly}
+                {event.isDraft && ' · 草稿 / Draft'}
+              </p>
+              <p className="text-sm text-primary-700">
+                {[event.location, event.category?.name].filter(Boolean).join(' · ')}
+              </p>
+              <p className="text-xs text-primary-700">
+                已报名 / Registered {event.totalRegistrations}/{event.maxSeats} · 已出席 / Attended {event.attendedUsers}
+                {' · '}不能绕佛 / Cannot recite & walk {event.cannotReciteAndWalk}
+              </p>
+            </div>
+            <Link
+              href={`/admin/attendance?eventId=${event._id}`}
+              aria-label={`打开报到 / Open check-in — ${event.title}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-700 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700"
+            >
+              <ScanLine aria-hidden="true" className="h-4 w-4" />
+              打开报到 / Open check-in
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-  const [events, setEvents] = useState<Event[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState('');
-  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isNavigating, setIsNavigating] = useState(false);
+export default function SelectEventPage() {
+  const { isLoaded, user } = useUser();
+  const country = user?.publicMetadata.country as string | undefined;
+  const [events, setEvents] = useState<AttendanceEvent[]>([]);
+  const [pastQuery, setPastQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    const fetchEvents = async () => {
-      setIsLoading(true);
+    if (!isLoaded) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ _: String(Date.now()) });
+    if (country) params.set('country', country);
+    setLoading(true);
+    setFailed(false);
+    async function loadEvents() {
       try {
-        const country = user?.publicMetadata.country as string | undefined;
-        const timestamp = new Date().getTime();
-        const response = await fetch(`/api/events/selection${country ? `?country=${country}` : ''}&_=${timestamp}`);
-        
-        if (!response.ok) {
-          console.error('Failed to fetch events:', response.status, response.statusText);
-          const text = await response.text();
-          console.error('Response text:', text);
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
+        const response = await fetch(`/api/events/selection?${params}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Unable to load events');
         const result = await response.json();
-
-        if (Array.isArray(result.data)) {
-          // Superadmins see all events (including drafts and expired). Others see only non-draft, non-expired events
-          const source = result.data;
-          const recentAndUpcomingEvents = source
-            .sort((a: Event, b: Event) => new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime());
-          setEvents(recentAndUpcomingEvents);
-        } else {
-          console.error('Fetched data is not an array:', result);
-          setEvents([]);
-        }
-      } catch (error) {
-        console.error('Error fetching events:', error);
-        setEvents([]);
+        if (!Array.isArray(result.data)) throw new Error('Invalid event list');
+        if (!controller.signal.aborted) setEvents(result.data);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
-    };
-
-    if (user) {
-      fetchEvents();
     }
-  }, [user]);
+    void loadEvents();
+    return () => controller.abort();
+  }, [isLoaded, country, retry]);
 
-  const handleSelectEvent = (eventId: string) => {
-    setSelectedEventId(eventId);
-    const event = events.find(e => e._id === eventId);
-    setSelectedEvent(event || null);
-  };
-
-  const handleGoToAttendance = () => {
-    if (selectedEventId) {
-      setIsNavigating(true);
-      router.push(`/admin/attendance?eventId=${selectedEventId}`);
-    }
-  };
-
-  const groupEventsByCategory = (events: Event[]) => {
-    const currentDate = new Date();
-    const userRole = user?.publicMetadata?.role as string;
-    const isSuperAdmin = userRole === 'superadmin';
-    const expirationDate = EVENT_CONFIG.getExpirationDate(userRole);
-
-    // Separate expired and active events
-    const { expired, active } = events.reduce((acc, event) => {
-      const endDate = parseISO(event.endDateTime);
-      // For superadmins, only check if the event has ended
-      const isExpired = isSuperAdmin 
-        ? isBefore(endDate, currentDate)
-        : isBefore(endDate, expirationDate) && isBefore(endDate, currentDate);
-      
-      if (isExpired) {
-        acc.expired.push(event);
-      } else {
-        acc.active.push(event);
-      }
-      return acc;
-    }, { expired: [] as Event[], active: [] as Event[] });
-
-    // Sort active events by start date (ascending - upcoming first)
-    const sortedActive = [...active].sort((a, b) => 
-      new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime()
-    );
-
-    // Sort expired events by end date (descending - most recently expired first)
-    const sortedExpired = [...expired].sort((a, b) => 
-      new Date(b.endDateTime).getTime() - new Date(a.endDateTime).getTime()
-    );
-
-    // For superadmins, sort all events by non-expired first, then expired
-    if (isSuperAdmin) {
-      const allEvents = [...sortedActive, ...sortedExpired];
-      const groupedEvents: Record<string, Event[]> = {};
-
-      allEvents.forEach(event => {
-        const endDate = parseISO(event.endDateTime);
-        const isExpired = isBefore(endDate, currentDate);
-        let category = event.category.name;
-        
-        // Add draft indicator for superadmins
-        if (event.isDraft) {
-          category = `${category} (草稿/Draft)`;
-        }
-        
-        if (isExpired) {
-          category = '已过期活动 / Expired Events';
-        }
-        
-        if (!groupedEvents[category]) {
-          groupedEvents[category] = [];
-        }
-        groupedEvents[category].push(event);
-      });
-
-      return groupedEvents;
-    }
-
-    // For non-superadmins, keep the original logic
-    const groupedEvents: Record<string, Event[]> = {};
-
-    // First add all active events
-    sortedActive.forEach(event => {
-      const category = event.category.name;
-      if (!groupedEvents[category]) {
-        groupedEvents[category] = [];
-      }
-      groupedEvents[category].push(event);
-    });
-
-    return groupedEvents;
-  };
-
-  const groupedEvents = groupEventsByCategory(events);
+  const now = Date.now();
+  const upcoming = events.filter(event => Date.parse(event.endDateTime) >= now)
+    .sort((a, b) => Date.parse(a.startDateTime) - Date.parse(b.startDateTime));
+  const past = events.filter(event => Date.parse(event.endDateTime) < now)
+    .sort((a, b) => Date.parse(b.endDateTime) - Date.parse(a.endDateTime));
+  const query = pastQuery.trim().toLowerCase();
+  const matchingPast = past.filter(event => {
+    const date = formatBilingualDateTime(new Date(event.startDateTime)).combined.dateOnly;
+    return `${event.title} ${date} ${event.startDateTime.slice(0, 10)}`.toLowerCase().includes(query);
+  });
 
   return (
-    <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8 md:py-10">
-      <h1 className="h2-bold md:h1-bold text-center mb-6 md:mb-8 px-2 sm:px-0">
-        <span className="block md:inline">选择活动记录出席</span>
-        <span className="hidden md:inline"> / </span>
-        <span className="block md:inline">Select an Event for Attendance</span>
-      </h1>
-      <div className="max-w-2xl mx-auto">
-        <Card className="mb-6 md:mb-8 shadow-md hover:shadow-lg transition-shadow duration-300">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg md:text-xl h4-bold">
-              <span className="block md:inline">选择活动</span>
-              <span className="hidden md:inline"> / </span>
-              <span className="block md:inline">Choose an Event</span>
-            </CardTitle>
-            <CardDescription className="text-sm md:text-base">
-              <span className="block md:inline">选择一个活动以查看详情和管理出席</span>
-              <span className="hidden md:inline"> / </span>
-              <span className="block md:inline">Select an event to view details and manage attendance</span>
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="flex items-center justify-center p-6">
-                <Loader2 className="mr-3 h-5 w-5 animate-spin" />
-                <span className="text-sm md:text-base">
-                  <span className="md:inline">加载中...</span>
-                  <span className="hidden md:inline"> / </span>
-                  <span className="md:inline">Loading events...</span>
-                </span>
-              </div>
-            ) : events.length === 0 ? (
-              <div className="text-center p-6 text-grey-500">
-                <span className="block md:inline">没有可用的活动</span>
-                <span className="hidden md:inline"> / </span>
-                <span className="block md:inline">No events available</span>
-              </div>
-            ) : (
-              <Select onValueChange={handleSelectEvent} value={selectedEventId}>
-                <SelectTrigger className="w-full h-12">
-                  <SelectValue placeholder="选择一个活动 / Select an event" />
-                </SelectTrigger>
-                <SelectContent>
-                  <ScrollArea className="h-[300px]">
-                    {Object.entries(groupedEvents).map(([category, categoryEvents]) => (
-                      <SelectGroup key={category}>
-                        <SelectLabel className={`px-2 py-1.5 rounded-md text-sm font-semibold mb-2 ${category === '──────────────' ? 'text-grey-400' : 'bg-grey-100'}`}>
-                          {category}
-                        </SelectLabel>
-                        {categoryEvents.map((event) => (
-                          <SelectItem 
-                            key={event._id} 
-                            value={event._id} 
-                            className={`py-3 px-2 cursor-pointer ${category === '已过期活动 / Expired Events' ? 'text-grey-500 italic' : ''}`}
-                          >
-                            <div className="flex flex-col gap-1.5">
-                              <span className="font-medium text-base">
-                                {event.title}
-                                {event.isDraft && <span className="ml-1.5 text-sm text-orange-600">(草稿/Draft)</span>}
-                                {category === '已过期活动 / Expired Events' && <span className="ml-1.5 text-sm">(已过期/Expired)</span>}
-                              </span>
-                              <div className="flex items-center text-sm text-grey-500 gap-2">
-                                <span>{formatBilingualDateTime(new Date(event.startDateTime)).combined.dateOnly}</span>
-                                <span className="text-grey-400">|</span>
-                                <span>{formatBilingualDateTime(new Date(event.startDateTime)).combined.timeOnly}</span>
-                              </div>
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
-                  </ScrollArea>
-                </SelectContent>
-              </Select>
+    <div className="mx-auto my-6 max-w-4xl space-y-5 px-4 sm:px-6">
+      <Link href="/admin/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-800 underline underline-offset-4">
+        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+        返回管理首页 / Admin dashboard
+      </Link>
+      <h1 className="text-2xl font-bold text-primary-900 sm:text-3xl">选择报到活动 / Choose a check-in event</h1>
+      {loading ? (
+        <p role="status" className="text-primary-700">正在载入活动 / Loading events…</p>
+      ) : failed ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          无法载入活动 / Could not load events.
+          <button type="button" className="ml-2 min-h-11 underline" onClick={() => setRetry(value => value + 1)}>
+            重试 / Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          <section aria-labelledby="upcoming-events">
+            <h2 id="upcoming-events" className="mb-3 flex items-center gap-2 text-lg font-bold text-primary-900">
+              <CalendarDays aria-hidden="true" className="h-5 w-5" />
+              今天及即将举行 / Today and upcoming
+            </h2>
+            {upcoming.length ? <EventRows events={upcoming} /> : (
+              <p className="rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800">
+                暂无即将举行的活动 / No upcoming events
+              </p>
             )}
-          </CardContent>
-        </Card>
-
-        {selectedEvent ? (
-          <Card className="mb-6 md:mb-8 shadow-md hover:shadow-lg transition-shadow duration-300">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-xl md:text-2xl">{selectedEvent.title}</CardTitle>
-              <CardDescription className={`text-base md:text-lg ${(() => {
-                const categoryColor = selectedEvent.category.color 
-                  ? selectedEvent.category.color 
-                  : getCategoryColor(selectedEvent.category.name);
-                const colorParts = categoryColor.split(' ');
-                return colorParts[1] || 'text-grey-700';
-              })()}`}>
-                {selectedEvent.category.name}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4 md:space-y-5">
-                <div className="flex items-start md:items-center flex-col md:flex-row">
-                  <div className="flex items-center w-full md:w-auto">
-                    <Calendar className="h-5 w-5 mr-2 text-grey-500 flex-shrink-0" />
-                    <span className="text-base md:text-lg">{formatBilingualDateTime(new Date(selectedEvent.startDateTime)).combined.dateOnly}</span>
-                  </div>
-                </div>
-                <div className="flex items-start md:items-center flex-col md:flex-row">
-                  <div className="flex items-center w-full md:w-auto">
-                    <Calendar className="h-5 w-5 mr-2 text-grey-500 flex-shrink-0" />
-                    <span className="text-base md:text-lg">
-                      {formatBilingualDateTime(new Date(selectedEvent.startDateTime)).combined.timeOnly} - 
-                      {formatBilingualDateTime(new Date(selectedEvent.endDateTime)).combined.timeOnly}
-                    </span>
-                  </div>
-                </div>
-
-                <Separator className="my-2" />
-
-                <div className="flex items-start md:items-center flex-col md:flex-row">
-                  <div className="flex items-center w-full md:w-auto">
-                    <MapPin className="h-5 w-5 mr-2 text-grey-500 flex-shrink-0" />
-                    <span className="text-base md:text-lg break-words">{selectedEvent.location}</span>
-                  </div>
-                </div>
-
-                <Separator className="my-2" />
-
-                <div className="flex items-start md:items-center flex-col md:flex-row">
-                  <div className="flex items-center w-full md:w-auto">
-                    <Users className="h-5 w-5 mr-2 text-grey-500 flex-shrink-0" />
-                    <span className="text-base md:text-lg">
-                      <span className="inline-block mr-1">已报名</span>
-                      <span className="inline-block">Registered:</span>
-                      <span className="font-medium ml-1">{selectedEvent.totalRegistrations} / {selectedEvent.maxSeats}</span>
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-start md:items-center flex-col md:flex-row">
-                  <div className="flex items-center w-full md:w-auto">
-                    <Users className="h-5 w-5 mr-2 text-grey-500 flex-shrink-0" />
-                    <span className="text-base md:text-lg">
-                      <span className="inline-block mr-1">已出席</span>
-                      <span className="inline-block">Attended:</span>
-                      <span className="font-medium ml-1">{selectedEvent.attendedUsers}</span>
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-start md:items-center flex-col md:flex-row">
-                  <div className="flex items-center w-full md:w-auto">
-                    <Users className="h-5 w-5 mr-2 text-grey-500 flex-shrink-0" />
-                    <span className="text-base md:text-lg">
-                      <span className="inline-block mr-1">不能绕佛</span>
-                      <span className="inline-block">Cannot Recite & Walk:</span>
-                      <span className="font-medium ml-1">{selectedEvent.cannotReciteAndWalk}</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-            <CardFooter className="flex flex-wrap gap-2 pt-2">
-              <Badge variant="outline" className={`text-sm ${(() => {
-                const categoryColor = selectedEvent.category.color 
-                  ? selectedEvent.category.color 
-                  : getCategoryColor(selectedEvent.category.name);
-                const colorParts = categoryColor.split(' ');
-                const bgColor = colorParts[0] || 'bg-grey-200';
-                const textColor = colorParts[1] || 'text-grey-700';
-                return `${bgColor} ${textColor} border-current`;
-              })()}`}>
-                {selectedEvent.category.name}
-              </Badge>
-              {selectedEvent.isDraft && (
-                <Badge variant="outline" className="text-sm bg-orange-50 text-orange-700 border-orange-200">
-                  草稿 Draft
-                </Badge>
+          </section>
+          {past.length > 0 && (
+            <details className="rounded-xl border border-primary-200 bg-primary-50 p-4">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-primary-900">
+                往期活动 / Past events
+              </summary>
+              <label htmlFor="past-event-search" className="mb-2 mt-3 block text-sm font-semibold text-primary-800">
+                按名称或日期搜索 / Search by name or date
+              </label>
+              <Input id="past-event-search" type="search" value={pastQuery} onChange={event => setPastQuery(event.target.value)} className="mb-3 min-h-11 bg-white" />
+              {matchingPast.length ? <EventRows events={matchingPast} /> : (
+                <p role="status" className="text-sm text-primary-800">未找到活动 / No matching events</p>
               )}
-              <Badge variant="outline" className={`text-sm ${new Date(selectedEvent.startDateTime) > new Date() ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-green-50 text-green-700 border-green-200'}`}>
-                {new Date(selectedEvent.startDateTime) > new Date() ? '即将开始 Upcoming' : '进行中 Ongoing'}
-              </Badge>
-            </CardFooter>
-          </Card>
-        ) : (
-          <Card className="mb-6 md:mb-8 text-center p-6 md:p-8 shadow-md bg-grey-50">
-            <CardDescription className="text-sm md:text-base">
-              <span className="block md:inline">选择一个活动以查看详情</span>
-              <span className="hidden md:inline"> / </span>
-              <span className="block md:inline">Select an event to view its details</span>
-            </CardDescription>
-          </Card>
-        )}
-
-        <Button 
-          onClick={handleGoToAttendance} 
-          disabled={!selectedEventId || isLoading || isNavigating}
-          className="w-full text-base md:text-lg py-4 md:py-6 transition-all duration-300 hover:bg-primary/80"
-          size="lg"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-              <span className="inline-block">加载中...</span>
-              <span className="hidden md:inline"> / </span>
-              <span className="inline-block">Loading...</span>
-            </>
-          ) : isNavigating ? (
-            <>
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-              <span className="inline-block">跳转中...</span>
-              <span className="hidden md:inline"> / </span>
-              <span className="inline-block">Navigating...</span>
-            </>
-          ) : (
-            <>
-              <span className="block md:inline">前往记录出席</span>
-              <span className="hidden md:inline"> / </span>
-              <span className="block md:inline">Go to Attendance</span>
-            </>
+            </details>
           )}
-        </Button>
-      </div>
+        </>
+      )}
     </div>
   );
-};
-
-export default SelectEventPage;
+}

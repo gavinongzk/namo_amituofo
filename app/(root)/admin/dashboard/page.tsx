@@ -12,12 +12,11 @@ const AdminDashboard = async () => {
   }
 
   return (
-    <div className="wrapper my-8">
-      <section className="bg-primary-50 bg-dotted-pattern bg-cover bg-center py-5 md:py-10">
-        <h3 className="wrapper h3-bold text-center sm:text-left">管理员系统 Admin Dashboard</h3>
-      </section>
-
-      <AdminActions />
+    <div className="mx-auto my-6 max-w-5xl px-4 sm:my-8 sm:px-6">
+      <h1 className="mb-5 text-2xl font-bold text-primary-900 sm:text-3xl">
+        管理员系统 / Admin dashboard
+      </h1>
+      <AdminActions isSuperAdmin={isSuperAdmin} />
     </div>
   );
 };

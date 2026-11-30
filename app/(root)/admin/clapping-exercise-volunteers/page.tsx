@@ -1,5 +1,6 @@
 "use client"
 
+import StaffTableRegion from '@/components/shared/StaffTableRegion'
 import { useState, useEffect } from 'react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,7 @@ interface ClappingExerciseVolunteerRegistration {
 
 export default function ClappingExerciseVolunteersPage() {
   const [volunteers, setVolunteers] = useState<ClappingExerciseVolunteerRegistration[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [editingVolunteer, setEditingVolunteer] = useState<ClappingExerciseVolunteerRegistration | null>(null)
   const [deleteVolunteerId, setDeleteVolunteerId] = useState<string | null>(null)
@@ -152,6 +154,13 @@ export default function ClappingExerciseVolunteersPage() {
     }
   }
 
+  const query = searchQuery.trim().toLowerCase()
+  const filteredVolunteers = volunteers.filter(volunteer =>
+    [getFieldValue(volunteer, '1'), getFieldValue(volunteer, '3')].some(value =>
+      String(value ?? '').toLowerCase().includes(query)
+    )
+  )
+
   const exportToCSV = () => {
     const headers = [
       '名字',
@@ -164,7 +173,7 @@ export default function ClappingExerciseVolunteersPage() {
       '状态'
     ]
 
-    const csvData = volunteers.map(volunteer => [
+    const csvData = filteredVolunteers.map(volunteer => [
       getFieldValue(volunteer, '1'),
       getFieldValue(volunteer, '2'),
       getFieldValue(volunteer, '3'),
@@ -192,7 +201,7 @@ export default function ClappingExerciseVolunteersPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto py-8">
+      <div className="wrapper my-8 min-w-0">
         <div className="text-center">
           <div className="text-2xl">🪷</div>
           <p className="text-lg text-grey-600">加载中...</p>
@@ -202,11 +211,10 @@ export default function ClappingExerciseVolunteersPage() {
   }
 
   return (
-    <div className="container mx-auto py-8">
+    <div className="wrapper my-8 min-w-0">
       <div className="mb-8">
-        <div className="text-center mb-6">
-          <div className="text-4xl mb-2">🪷</div>
-          <h1 className="text-3xl font-bold text-orange-800 mb-2">
+        <div className="mb-5">
+          <h1 className="mb-2 text-2xl font-bold text-primary-900 sm:text-3xl">
             拍手念佛健身操义工申请管理
           </h1>
           <p className="text-grey-600">
@@ -214,8 +222,8 @@ export default function ClappingExerciseVolunteersPage() {
           </p>
         </div>
 
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-4">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary" className="text-lg px-4 py-2">
               总申请数: {volunteers.length}
             </Badge>
@@ -223,41 +231,60 @@ export default function ClappingExerciseVolunteersPage() {
               愿意参与: {volunteers.filter(v => getFieldValue(v, '4') === 'yes').length}
             </Badge>
           </div>
-          <Button onClick={exportToCSV} className="bg-orange-600 hover:bg-orange-700">
-            导出 CSV
+          <Input
+            type="search"
+            aria-label="搜索姓名或电话 / Search name or phone"
+            placeholder="搜索姓名或电话 / Search name or phone"
+            value={searchQuery}
+            onChange={event => setSearchQuery(event.target.value)}
+            className="min-h-11 w-full sm:max-w-xs"
+          />
+          <Button onClick={exportToCSV} disabled={filteredVolunteers.length === 0} className="min-h-11 bg-primary-700 hover:bg-primary-800">
+            导出 CSV / Export CSV ({filteredVolunteers.length})
           </Button>
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="min-w-0 border-0 shadow-none">
         {volunteers.length === 0 ? (
           <div className="text-center py-12">
             <div className="text-4xl mb-4">✨</div>
             <p className="text-lg text-grey-600">暂无拍手念佛健身操义工申请</p>
           </div>
+        ) : filteredVolunteers.length === 0 ? (
+          <p role="status" className="p-4 text-sm text-primary-700">没有匹配结果 / No matching results</p>
         ) : (
-          <div className="overflow-x-auto">
+          <StaffTableRegion label="拍手操义工 / Clapping exercise volunteers">
             <Table>
-              <TableHeader>
+              <TableHeader className="bg-primary-50">
                 <TableRow>
                   <TableHead>名字</TableHead>
-                  <TableHead>皈依号</TableHead>
+                  <TableHead className="hidden lg:table-cell">皈依号</TableHead>
                   <TableHead>联系号码</TableHead>
                   <TableHead>参与意愿</TableHead>
-                  <TableHead>参与频率</TableHead>
-                  <TableHead>询问事项</TableHead>
-                  <TableHead>申请日期</TableHead>
+                  <TableHead className="hidden lg:table-cell">参与频率</TableHead>
+                  <TableHead className="hidden lg:table-cell">询问事项</TableHead>
+                  <TableHead className="hidden lg:table-cell">申请日期</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead className="text-right">操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {volunteers.map((volunteer) => (
+                {filteredVolunteers.map((volunteer) => (
                   <TableRow key={volunteer._id}>
                     <TableCell className="font-medium">
                       {getFieldValue(volunteer, '1')}
+                      <details className="mt-1 lg:hidden">
+                        <summary className="min-h-8 cursor-pointer text-xs text-primary-700 underline">详情 / Details</summary>
+                        <dl className="space-y-1 text-xs font-normal text-primary-800">
+                          <div><dt className="font-semibold">皈依号</dt><dd className="break-words">{getFieldValue(volunteer, '2') || '-'}</dd></div>
+                          <div><dt className="font-semibold">参与频率</dt><dd className="break-words">{getParticipationFrequency(volunteer)}</dd></div>
+                          <div><dt className="font-semibold">询问事项</dt><dd className="break-words">{getFieldValue(volunteer, '6') || '-'}</dd></div>
+                          <div><dt className="font-semibold">申请日期</dt><dd className="break-words">{new Date(volunteer.createdAt).toLocaleDateString('zh-CN')}</dd></div>
+                        </dl>
+                      </details>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {getFieldValue(volunteer, '2') || '-'}
                     </TableCell>
                     <TableCell>
@@ -271,13 +298,13 @@ export default function ClappingExerciseVolunteersPage() {
                         {getParticipationStatus(volunteer)}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {getParticipationFrequency(volunteer)}
                     </TableCell>
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell className="hidden lg:table-cell">
                       {getFieldValue(volunteer, '6') || '-'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {new Date(volunteer.createdAt).toLocaleDateString('zh-CN')}
                     </TableCell>
                     <TableCell>
@@ -290,6 +317,7 @@ export default function ClappingExerciseVolunteersPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label="编辑 / Edit"
                           onClick={() => handleEdit(volunteer)}
                           className="hover:bg-orange-50"
                         >
@@ -298,6 +326,7 @@ export default function ClappingExerciseVolunteersPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label="删除 / Delete"
                           onClick={() => setDeleteVolunteerId(volunteer._id)}
                           className="hover:bg-red-50"
                         >
@@ -309,7 +338,7 @@ export default function ClappingExerciseVolunteersPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </StaffTableRegion>
         )}
       </Card>
 
@@ -393,7 +422,7 @@ export default function ClappingExerciseVolunteersPage() {
             <Button variant="outline" onClick={() => setEditingVolunteer(null)}>
               取消
             </Button>
-            <Button onClick={handleSaveEdit} className="bg-orange-600 hover:bg-orange-700">
+            <Button onClick={handleSaveEdit} className="min-h-11 bg-primary-700 hover:bg-primary-800">
               保存
             </Button>
           </DialogFooter>

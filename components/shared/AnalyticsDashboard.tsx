@@ -204,21 +204,18 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ attendees }) =>
     return (
         <div className="space-y-6">
             {/* Filters */}
-            <div className="flex flex-col sm:flex-row gap-4">
-                <Input
-                    placeholder="Search by name or phone number..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="max-w-sm"
-                />
+            <div className="rounded-xl border border-primary-200 bg-primary-50 p-4">
+                <label htmlFor="analytics-region" className="mb-2 block text-sm font-semibold text-primary-900">
+                    地区 / Region
+                </label>
                 <Select value={selectedRegion} onValueChange={setSelectedRegion}>
-                    <SelectTrigger className="w-[180px]">
+                    <SelectTrigger id="analytics-region" className="min-h-11 w-full bg-white sm:max-w-xs">
                         <SelectValue placeholder="Select region" />
                     </SelectTrigger>
                     <SelectContent>
                         {regions.map(region => (
                             <SelectItem key={region} value={region}>
-                                {region === 'all' ? 'All Regions' : region}
+                                {region === 'all' ? '所有地区 / All regions' : region}
                             </SelectItem>
                         ))}
                     </SelectContent>
@@ -322,7 +319,14 @@ const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ attendees }) =>
 
             {/* Table */}
             <Card className="p-6">
-                <h3 className="text-lg font-semibold mb-4">Attendee Details</h3>
+                <h3 className="mb-3 text-lg font-semibold">参加者资料 / Attendee details</h3>
+                <Input
+                    aria-label="搜索姓名或电话 / Search name or phone"
+                    placeholder="搜索姓名或电话 / Search name or phone"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="mb-4 min-h-11 max-w-sm"
+                />
                 <div className="rounded-md border">
                     <Table>
                         <TableHeader>
