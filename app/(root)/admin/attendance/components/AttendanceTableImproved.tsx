@@ -207,13 +207,17 @@ const AttendanceTableImproved: React.FC<AttendanceTableImprovedProps> = ({
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-grey-400" />
               <Input
-                placeholder="Search..."
+                id="attendance-search"
+                aria-label="查找参加者 / Find attendee"
+                placeholder="姓名、电话或排队号 / Name, phone or queue"
                 value={searchText}
                 onChange={(e) => onSearchChange(e.target.value)}
                 className="pl-10 h-11 border-2 border-grey-200 focus:border-blue-500"
               />
               {searchText && (
                 <button
+                  type="button"
+                  aria-label="清除搜索 / Clear search"
                   onClick={() => onSearchChange('')}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-grey-400 hover:text-grey-600"
                 >

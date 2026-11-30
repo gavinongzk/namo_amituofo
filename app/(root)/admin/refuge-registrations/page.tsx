@@ -1,5 +1,6 @@
 "use client"
 
+import StaffTableRegion from '@/components/shared/StaffTableRegion'
 import { useMemo, useState, useEffect } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { redirect } from 'next/navigation'
@@ -276,7 +277,7 @@ export default function RefugeRegistrationsPage() {
 
   if (!isLoaded) {
     return (
-      <div className="container mx-auto py-8">
+      <div className="wrapper my-8 min-w-0">
         <div className="text-center">
           <div className="text-2xl">🪷</div>
           <p className="text-lg text-grey-600">加载中... / Loading...</p>
@@ -287,7 +288,7 @@ export default function RefugeRegistrationsPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto py-8">
+      <div className="wrapper my-8 min-w-0">
         <div className="text-center">
           <div className="text-2xl">🪷</div>
           <p className="text-lg text-grey-600">加载中... / Loading...</p>
@@ -297,11 +298,10 @@ export default function RefugeRegistrationsPage() {
   }
 
   return (
-    <div className="wrapper my-8">
+    <div className="wrapper my-8 min-w-0">
       <div className="mb-8">
-        <div className="text-center mb-6">
-          <div className="text-4xl mb-2">🪷</div>
-          <h1 className="text-3xl font-bold text-orange-800 mb-2">
+        <div className="mb-5">
+          <h1 className="mb-2 text-2xl font-bold text-primary-900 sm:text-3xl">
             净土宗皈依报名管理
           </h1>
           <p className="text-grey-600">
@@ -319,6 +319,7 @@ export default function RefugeRegistrationsPage() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="flex gap-2 items-center">
                 <Input
+                  aria-label="搜索姓名或电话 / Search name or phone"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="搜索姓名或电话... / Search name or phone..."
@@ -333,13 +334,13 @@ export default function RefugeRegistrationsPage() {
             </div>
           </div>
 
-          <Button onClick={exportToCSV} className="bg-orange-600 hover:bg-orange-700">
+          <Button onClick={exportToCSV} disabled={filteredRegistrations.length === 0} className="min-h-11 bg-primary-700 hover:bg-primary-800">
             导出 CSV / Export CSV ({filteredRegistrations.length})
           </Button>
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="min-w-0 border-0 shadow-none">
         {registrations.length === 0 ? (
           <div className="text-center py-12">
             <div className="text-4xl mb-4">🌸</div>
@@ -354,19 +355,18 @@ export default function RefugeRegistrationsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <StaffTableRegion label="皈依报名 / Refuge registrations">
             <Table>
-              <TableHeader>
+              <TableHeader className="bg-primary-50">
                 <TableRow>
                   <TableHead>中文姓名</TableHead>
-                  <TableHead>英文姓名</TableHead>
-                  <TableHead>年龄</TableHead>
-                  <TableHead>出生日期</TableHead>
-                  <TableHead>性别</TableHead>
+                  <TableHead className="hidden lg:table-cell">英文姓名</TableHead>
+                  <TableHead className="hidden lg:table-cell">年龄</TableHead>
+                  <TableHead className="hidden lg:table-cell">出生日期</TableHead>
+                  <TableHead className="hidden lg:table-cell">性别</TableHead>
                   <TableHead>联系号码</TableHead>
-                  <TableHead>地址</TableHead>
-                  <TableHead>报名日期</TableHead>
-                  {isSuperadmin && <TableHead>备注</TableHead>}
+                  <TableHead className="hidden lg:table-cell">地址</TableHead>
+                  <TableHead className="hidden lg:table-cell">报名日期</TableHead>
                   <TableHead className="text-right">操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -375,18 +375,60 @@ export default function RefugeRegistrationsPage() {
                   <TableRow key={registration._id}>
                     <TableCell className="font-medium">
                       {registration.chineseName}
+                      <span className="block font-normal lg:hidden">{registration.englishName}</span>
+                      <details className="mt-1 lg:hidden">
+                        <summary className="min-h-8 cursor-pointer text-xs text-primary-700 underline">详情 / Details</summary>
+                        <dl className="space-y-1 text-xs font-normal text-primary-800">
+                          <div><dt className="font-semibold">年龄 / Age</dt><dd>{registration.age}</dd></div>
+                          <div><dt className="font-semibold">出生日期 / Date of birth</dt><dd>{registration.dob}</dd></div>
+                          <div><dt className="font-semibold">性别 / Gender</dt><dd>{registration.gender === 'male' ? '男众 / Male' : '女众 / Female'}</dd></div>
+                          <div><dt className="font-semibold">地址 / Address</dt><dd className="break-words">{registration.address}</dd></div>
+                          <div><dt className="font-semibold">报名日期 / Submitted</dt><dd>{new Date(registration.createdAt).toLocaleDateString('zh-CN')}</dd></div>
+                        </dl>
+                      </details>
+                      {isSuperadmin && (
+                        <details className="mt-2">
+                          <summary className="min-h-8 cursor-pointer text-xs text-primary-700 underline">备注 / Remarks</summary>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Input
+                              value={remarksDrafts[registration._id] ?? ''}
+                              onChange={(e) =>
+                                setRemarksDrafts((prev) => ({
+                                  ...prev,
+                                  [registration._id]: e.target.value
+                                }))
+                              }
+                              aria-label="备注 / Remarks"
+                              placeholder="备注 / Remarks"
+                              className="h-9"
+                              disabled={savingRemarksId === registration._id}
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleSaveRemarks(registration._id)}
+                              disabled={
+                                savingRemarksId === registration._id ||
+                                (remarksDrafts[registration._id] ?? '') === (registration.remarks || '')
+                              }
+                            >
+                              {savingRemarksId === registration._id ? '保存中...' : '保存'}
+                            </Button>
+                          </div>
+                        </details>
+                      )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {registration.englishName}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {registration.age}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {registration.dob}
                     </TableCell>
-                    <TableCell>
-                      <Badge 
+                    <TableCell className="hidden lg:table-cell">
+                      <Badge
                         variant={registration.gender === 'male' ? 'default' : 'secondary'}
                         className={registration.gender === 'male' ? 'bg-blue-100 text-blue-800' : 'bg-pink-100 text-pink-800'}
                       >
@@ -396,46 +438,18 @@ export default function RefugeRegistrationsPage() {
                     <TableCell>
                       {registration.contactNumber}
                     </TableCell>
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell className="hidden lg:table-cell">
                       {registration.address}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       {new Date(registration.createdAt).toLocaleDateString('zh-CN')}
                     </TableCell>
-                    {isSuperadmin && (
-                      <TableCell className="min-w-[260px]">
-                        <div className="flex gap-2 items-center">
-                          <Input
-                            value={remarksDrafts[registration._id] ?? ''}
-                            onChange={(e) =>
-                              setRemarksDrafts((prev) => ({
-                                ...prev,
-                                [registration._id]: e.target.value
-                              }))
-                            }
-                            placeholder="备注 / Remarks"
-                            className="h-9"
-                            disabled={savingRemarksId === registration._id}
-                          />
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleSaveRemarks(registration._id)}
-                            disabled={
-                              savingRemarksId === registration._id ||
-                              (remarksDrafts[registration._id] ?? '') === (registration.remarks || '')
-                            }
-                          >
-                            {savingRemarksId === registration._id ? '保存中...' : '保存'}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    )}
                     <TableCell className="text-right">
                       <div className="flex gap-2 justify-end">
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label="编辑 / Edit"
                           onClick={() => handleEdit(registration)}
                           className="hover:bg-orange-50"
                         >
@@ -444,6 +458,7 @@ export default function RefugeRegistrationsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label="删除 / Delete"
                           onClick={() => setDeleteRegistrationId(registration._id)}
                           className="hover:bg-red-50"
                         >
@@ -455,7 +470,7 @@ export default function RefugeRegistrationsPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </StaffTableRegion>
         )}
       </Card>
 
@@ -541,7 +556,7 @@ export default function RefugeRegistrationsPage() {
             <Button variant="outline" onClick={() => setEditingRegistration(null)}>
               取消 / Cancel
             </Button>
-            <Button onClick={handleSaveEdit} className="bg-orange-600 hover:bg-orange-700">
+            <Button onClick={handleSaveEdit} className="min-h-11 bg-primary-700 hover:bg-primary-800">
               保存 / Save
             </Button>
           </DialogFooter>

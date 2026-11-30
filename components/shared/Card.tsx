@@ -148,19 +148,6 @@ const Card = ({ event, hasOrderLink, isMyTicket, userId, priority = false }: Car
         )}
       </Link>
 
-      {isEventCreator && (
-        <div className="absolute right-2 top-2 flex flex-col gap-2 rounded-xl bg-background/80 backdrop-blur-sm p-2 shadow-sm">
-          <Link
-            href={`/events/details/${event._id}/update`}
-            className="transition-transform hover:scale-110 focus:outline-none"
-          >
-            <Image src="/assets/icons/edit.svg" alt="edit" width={20} height={20} />
-          </Link>
-
-          <DeleteConfirmation eventId={event._id} />
-        </div>
-      )}
-
       <CardHeader className="flex flex-col gap-2 p-5 pb-0">
         <div className="flex items-center justify-between">
           <Badge variant="secondary" className={cn("rounded-full font-medium", bgColor, textColor)}>
@@ -193,6 +180,19 @@ const Card = ({ event, hasOrderLink, isMyTicket, userId, priority = false }: Car
           </CardTitle>
         </Link>
       </CardHeader>
+
+      {isEventCreator && (
+        <div className="flex flex-wrap gap-2 px-5 pt-3">
+          <Link
+            href={`/events/details/${event._id}/update`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-primary-200 px-3 text-sm font-semibold text-primary-800 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-700"
+          >
+            <Image src="/assets/icons/edit.svg" alt="" width={16} height={16} />
+            编辑活动 / Edit event
+          </Link>
+          <DeleteConfirmation eventId={event._id} />
+        </div>
+      )}
 
       <CardContent className="flex flex-col gap-3 p-5 pt-3 flex-1">
         {isMyTicket && (

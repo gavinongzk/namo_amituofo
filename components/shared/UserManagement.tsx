@@ -1,5 +1,6 @@
 'use client'
 
+import StaffTableRegion from '@/components/shared/StaffTableRegion'
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -398,10 +399,10 @@ const UserManagement = ({ country }: { country: string }) => {
             'Download Phone Numbers'
           )}
         </Button>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="flex items-center gap-1">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex max-w-full flex-wrap items-center gap-1">
             <Select value={dateDay} onValueChange={(value) => handleDateFieldChange('day', value)}>
-              <SelectTrigger className="w-20">
+              <SelectTrigger aria-label="日 / Day" className="w-16">
                 <SelectValue placeholder="DD" />
               </SelectTrigger>
               <SelectContent>
@@ -414,7 +415,7 @@ const UserManagement = ({ country }: { country: string }) => {
             </Select>
             <span className="text-grey-500">/</span>
             <Select value={dateMonth} onValueChange={(value) => handleDateFieldChange('month', value)}>
-              <SelectTrigger className="w-28">
+              <SelectTrigger aria-label="月 / Month" className="w-24 sm:w-28">
                 <SelectValue placeholder="Month" />
               </SelectTrigger>
               <SelectContent>
@@ -428,7 +429,7 @@ const UserManagement = ({ country }: { country: string }) => {
             </Select>
             <span className="text-grey-500">/</span>
             <Select value={dateYear} onValueChange={(value) => handleDateFieldChange('year', value)}>
-              <SelectTrigger className="w-24">
+              <SelectTrigger aria-label="年 / Year" className="w-20 sm:w-24">
                 <SelectValue placeholder="YYYY" />
               </SelectTrigger>
               <SelectContent>
@@ -454,6 +455,7 @@ const UserManagement = ({ country }: { country: string }) => {
       </div>
       <div className="mb-4">
         <Input
+          aria-label="搜索用户 / Search users"
           placeholder="Filter by name, phone number, or remarks..."
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
@@ -523,7 +525,8 @@ const UserManagement = ({ country }: { country: string }) => {
           <Loader2 className="h-8 w-8 animate-spin text-primary-500" />
         </div>
       ) : (
-        <table className="min-w-full bg-white border border-grey-300">
+        <StaffTableRegion label="用户 / Users">
+        <table className="min-w-full bg-white">
           <thead>
             <tr className="bg-grey-100">
               <th className="py-2 px-4 border-b text-left">
@@ -640,6 +643,7 @@ const UserManagement = ({ country }: { country: string }) => {
             ))}
           </tbody>
         </table>
+        </StaffTableRegion>
       )}
       {totalPages > 1 && (
         <div className="mt-4 flex justify-center items-center gap-2">
